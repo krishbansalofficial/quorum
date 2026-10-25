@@ -1,7 +1,8 @@
 import { baselineConsensus } from "@/lib/engine";
-import { MARKETS } from "@/lib/markets";
+import { listMarkets } from "@/lib/providers";
 
-/** GET /api/markets — feed of markets with the baseline committee call. */
+/** GET /api/markets — live Polymarket feed plus demo markets, each with its baseline committee call. */
 export async function GET() {
-  return Response.json(MARKETS.map((m) => ({ ...m, consensus: baselineConsensus(m) })));
+  const markets = await listMarkets();
+  return Response.json(markets.map((m) => ({ ...m, consensus: baselineConsensus(m) })));
 }

@@ -34,14 +34,26 @@ export interface Market {
   platform: "Polymarket" | "Kalshi";
   marketProb: number; // crowd price for YES, 0..1
   change24h: number; // points
+  changeLabel?: string; // what change24h covers; defaults to "Since yesterday"
   volume: string;
-  traders: number;
+  traders?: number; // not provided by live feeds
   resolves: string; // human date
-  history: { label: string; market: number; consensus: number }[];
+  /** Live markets have crowd prices only, so `consensus` is optional. */
+  history: { label: string; market: number; consensus?: number }[];
   signals: { label: string; value: string; note: string; tone: "up" | "down" | "neutral" }[];
   summary: string;
-  takes: Record<Exclude<AgentId, "scout">, AgentTake>;
+  /** Demo markets: scripted takes. Live markets: undefined until the LLM writes them. */
+  takes?: Record<Exclude<AgentId, "scout">, AgentTake>;
   keywords: string[];
+  /** True for markets pulled from a live feed. */
+  live?: boolean;
+  /** Polymarket YES token id, used for the order book and price history. */
+  tokenId?: string;
+  /** Kalshi market and series tickers, used for the order book and price history. */
+  ticker?: string;
+  series?: string;
+  /** Extra evidence (order book, headlines) the live agents read before they write. */
+  liveContext?: string;
 }
 
 export type SourcePlatform = "reddit" | "x";

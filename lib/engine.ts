@@ -30,6 +30,8 @@ export interface DebateOptions {
   follows?: FollowedSource[];
   /** Pro tier: include the Scout agent that argues from followed sources. */
   pro?: boolean;
+  /** Posts already fetched for this market (live Reddit). Defaults to the demo dataset. */
+  posts?: SourcePost[];
 }
 
 export interface DebateScript {
@@ -52,13 +54,15 @@ function scoutRead(market: Market, posts: SourcePost[]) {
 }
 
 export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScript {
+  const takes = market.takes;
+  if (!takes) throw new Error("This market has no agent takes yet");
   const follows = opts.follows ?? [];
-  const posts = opts.pro ? postsForMarket(market, follows) : [];
+  const posts = opts.pro ? (opts.posts ?? postsForMarket(market, follows)) : [];
   const scoutActive = opts.pro && posts.length > 0;
 
   // ---------- Round 1: opening reads ----------
   const opening: DebateMessage[] = CORE_AGENTS.map((id) => {
-    const t = market.takes[id as Exclude<AgentId, "scout">];
+    const t = takes[id as Exclude<AgentId, "scout">];
     return {
       id: `r1-${id}`,
       agent: id,
@@ -109,7 +113,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
   // ---------- Round 2: cross-examination ----------
   const challenged = new Map<AgentId, AgentId>(); // target -> challenger
   const cross: DebateMessage[] = CORE_AGENTS.map((id) => {
-    const c = market.takes[id as Exclude<AgentId, "scout">].challenge;
+    const c = takes[id as Exclude<AgentId, "scout">].challenge;
     if (!challenged.has(c.to)) challenged.set(c.to, id);
     return { id: `r2-${id}`, agent: id, round: 2, kind: "challenge", replyTo: c.to, text: c.text };
   });
@@ -210,9 +214,9 @@ function aggregate(
   return result;
 }
 
-/** Baseline consensus (free tier, no followed sources) used on cards. */
-export function baselineConsensus(market: Market): ConsensusResult {
-  return buildDebate(market).consensus;
+/** Baseline consensus (free tier, no followed sources) used on cards. Null until a live market has takes. */
+export function baselineConsensus(market: Market): ConsensusResult | null {
+  return market.takes ? buildDebate(market).consensus : null;
 }
 
 /** Flatten a script into the stream of events sent to the browser. */

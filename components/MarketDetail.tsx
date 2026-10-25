@@ -22,7 +22,7 @@ export function MarketDetail({
   insights,
 }: {
   market: Market;
-  baseline: ConsensusResult;
+  baseline: ConsensusResult | null;
   crowd: React.ReactNode;
   insights: React.ReactNode;
 }) {
@@ -115,29 +115,38 @@ export function MarketDetail({
       {/* ---------- verdict + crowd ---------- */}
       <div className="top-grid">
         <div className="verdict">
-          <div className="conf"><div className="k">CONFIDENCE</div><div className="v">{pct(shown.confidence)}</div></div>
-          <div className="eyebrow">Weighted consensus call</div>
-          <div style={{ display: "flex", alignItems: "baseline", marginTop: 8, flexWrap: "wrap", gap: 6 }}>
-            <span className="pct">{pct(shown.prob)}</span>
-            <span className="lean">{shown.leaning}</span>
-          </div>
-          {personalised && (
-            <div style={{ marginTop: 10 }}>
-              <span className="personal"><Star size={13} /> Personalised with your sources · committee alone said {pct(result!.withoutSourcesProb!)}</span>
-            </div>
+          {shown ? (
+            <>
+              <div className="conf"><div className="k">CONFIDENCE</div><div className="v">{pct(shown.confidence)}</div></div>
+              <div className="eyebrow">Weighted consensus call</div>
+              <div style={{ display: "flex", alignItems: "baseline", marginTop: 8, flexWrap: "wrap", gap: 6 }}>
+                <span className="pct">{pct(shown.prob)}</span>
+                <span className="lean">{shown.leaning}</span>
+              </div>
+              {personalised && (
+                <div style={{ marginTop: 10 }}>
+                  <span className="personal"><Star size={13} /> Personalised with your sources · committee alone said {pct(result!.withoutSourcesProb!)}</span>
+                </div>
+              )}
+              <div className="bar">
+                <i style={{ width: pct(shown.prob) }} />
+                <span className="mk" style={{ left: markerLeft }} data-l={`crowd ${pct(market.marketProb)}`} />
+              </div>
+              <p>{shown.summary}</p>
+              <div className="foot">
+                <span>{result ? "Updated just now" : "Last committee run"}</span>
+                <span>·</span>
+                <span>{shown.edge === 0 ? "Agrees with the crowd" : `${shown.edge > 0 ? "+" : ""}${shown.edge} pts vs the crowd`}</span>
+                <span>·</span>
+                <span>Agents spread {shown.spread} pts</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="eyebrow">Weighted consensus call</div>
+              <p style={{ marginTop: 10 }}>No call yet. Convene the committee below for a live read from four specialists.</p>
+            </>
           )}
-          <div className="bar">
-            <i style={{ width: pct(shown.prob) }} />
-            <span className="mk" style={{ left: markerLeft }} data-l={`crowd ${pct(market.marketProb)}`} />
-          </div>
-          <p>{shown.summary}</p>
-          <div className="foot">
-            <span>{result ? "Updated just now" : "Last committee run"}</span>
-            <span>·</span>
-            <span>{shown.edge === 0 ? "Agrees with the crowd" : `${shown.edge > 0 ? "+" : ""}${shown.edge} pts vs the crowd`}</span>
-            <span>·</span>
-            <span>Agents spread {shown.spread} pts</span>
-          </div>
         </div>
         {crowd}
       </div>
@@ -230,7 +239,7 @@ export function MarketDetail({
 
       <div className="disclaimer">
         <Link href="/" style={{ fontWeight: 600, color: "var(--ink)" }}>← Back to discover</Link>
-        <span>Probabilities are a guide, not a guarantee. Not financial advice. Demo data.</span>
+        <span>Probabilities are a guide, not a guarantee. Not financial advice. {market.live ? `Prices from ${market.platform}.` : "Demo data."}</span>
       </div>
     </>
   );

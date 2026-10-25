@@ -41,7 +41,7 @@ export default function HowItWorks() {
       </div>
 
       <p className="muted" style={{ marginTop: 30, fontSize: 13.5 }}>
-        Market Consensus is a decision aid, not financial advice. Prices and arguments in this milestone build are demo data.
+        Market Consensus is a decision aid, not financial advice. Markets marked live use real Polymarket or Kalshi prices; the rest, and their scripted arguments, are demo data.
       </p>
     </div>
   );

@@ -1,4 +1,5 @@
 import { AGENTS, CORE_AGENTS } from "./agents";
+import { withLiveContext } from "./providers";
 import type { AgentId, AgentTake, Market } from "./types";
 
 /**
@@ -9,7 +10,8 @@ import type { AgentId, AgentTake, Market } from "./types";
  * (in a second pass, after seeing everyone's openings) picks a colleague to
  * challenge. The debate engine's rounds, revision rule and weighting stay the same.
  *
- * Any error falls back to the scripted takes so a live demo never breaks.
+ * Demo markets fall back to their scripted takes on any error, so a demo never breaks.
+ * Live markets have no scripted takes, so they report the error instead.
  */
 
 export const provider = (process.env.LLM_PROVIDER ?? "mock").toLowerCase();
@@ -32,6 +34,7 @@ async function callClaude(system: string, user: string): Promise<string> {
       system,
       messages: [{ role: "user", content: user }],
     }),
+    signal: AbortSignal.timeout(30000), // a hung call would otherwise stall the debate stream
   });
   if (!res.ok) throw new Error(`Anthropic API ${res.status}: ${await res.text()}`);
   const data = (await res.json()) as { content: { type: string; text?: string }[] };
@@ -45,13 +48,19 @@ function parseJson<T>(raw: string): T {
 }
 
 const marketContext = (m: Market) =>
-  `Market: ${m.question}\nResolution: ${m.description}\nCrowd price for YES: ${Math.round(m.marketProb * 100)}%\nResolves: ${m.resolves}\nSignals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}`;
+  `Market: ${m.question}\nResolution: ${m.description}\nCrowd price for YES: ${Math.round(m.marketProb * 100)}%\nResolves: ${m.resolves}\nSignals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}${m.liveContext ? `\n${m.liveContext}` : ""}`;
 
 async function opening(m: Market, id: CoreId) {
   const a = AGENTS[id];
   const system = `You are ${a.name}, the ${a.role} on a prediction-market analysis committee. ${a.brief} Write for casual readers with no finance background: plain English, no jargon, at most 3 sentences. Reply with JSON only.`;
   const user = `${marketContext(m)}\n\nGive your independent read. JSON shape: {"headline": string (max 8 words), "body": string, "prob": number between 0 and 1, "evidence": [3 short strings, max 5 words each]}`;
-  return parseJson<Omit<AgentTake, "challenge">>(await callClaude(system, user));
+  const out = parseJson<Omit<AgentTake, "challenge">>(await callClaude(system, user));
+  const prob = Number(out.prob);
+  if (!Number.isFinite(prob)) throw new Error(`${a.name} replied without a usable probability`);
+  // The UI calls .map on evidence, so a non-array reply must not reach it.
+  const evidence = Array.isArray(out.evidence) ? out.evidence.map((e) => String(e)).slice(0, 3) : [];
+  // The UI renders these as text, so never pass a non-string through.
+  return { headline: String(out.headline ?? ""), body: String(out.body ?? ""), prob: Math.min(0.99, Math.max(0.01, prob)), evidence };
 }
 
 async function challenge(m: Market, id: CoreId, openings: Record<CoreId, Omit<AgentTake, "challenge">>) {
@@ -61,22 +70,29 @@ async function challenge(m: Market, id: CoreId, openings: Record<CoreId, Omit<Ag
     .join("\n");
   const system = `You are ${a.name}, the ${a.role}. You are cross-examining colleagues. Be pointed but fair, one or two sentences, address them by name. Reply with JSON only.`;
   const user = `${marketContext(m)}\n\nYour read: ${openings[id].body}\n\nColleagues:\n${others}\n\nPick the colleague whose argument is weakest and challenge it. JSON: {"to": one of ${JSON.stringify(CORE_AGENTS.filter((o) => o !== id))}, "text": string}`;
-  return parseJson<{ to: AgentId; text: string }>(await callClaude(system, user));
+  const out = parseJson<{ to: AgentId; text: string }>(await callClaude(system, user));
+  if (!CORE_AGENTS.includes(out.to) || out.to === id) throw new Error(`${a.name} challenged an invalid colleague: ${out.to}`);
+  return { to: out.to, text: String(out.text ?? "") };
 }
 
 /** Returns a copy of the market whose agent takes were written by the LLM. */
 export async function withLiveTakes(m: Market): Promise<Market> {
-  if (provider !== "anthropic") return m;
+  if (provider !== "anthropic") {
+    if (m.live) throw new Error("Live markets need LLM_PROVIDER=anthropic and an ANTHROPIC_API_KEY.");
+    return m;
+  }
   try {
+    const live = m.live ? await withLiveContext(m) : m;
     const ids = CORE_AGENTS as CoreId[];
-    const ops = await Promise.all(ids.map((id) => opening(m, id)));
+    const ops = await Promise.all(ids.map((id) => opening(live, id)));
     const openings = Object.fromEntries(ids.map((id, i) => [id, ops[i]])) as Record<CoreId, Omit<AgentTake, "challenge">>;
-    const chs = await Promise.all(ids.map((id) => challenge(m, id, openings)));
+    const chs = await Promise.all(ids.map((id) => challenge(live, id, openings)));
     const takes = Object.fromEntries(
       ids.map((id, i) => [id, { ...openings[id], prob: Math.min(0.99, Math.max(0.01, Number(openings[id].prob))), challenge: chs[i] }]),
     ) as Market["takes"];
-    return { ...m, takes };
+    return { ...live, takes };
   } catch (err) {
+    if (m.live) throw new Error(`The committee could not run: ${err instanceof Error ? err.message.slice(0, 200) : "unknown error"}`);
     console.error("[llm] falling back to scripted takes:", err);
     return m;
   }

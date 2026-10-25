@@ -2,12 +2,15 @@ import Link from "next/link";
 import { Arrow, Bars, Doc, Spark, Users } from "@/components/Icons";
 import { MarketFeed } from "@/components/MarketFeed";
 import { baselineConsensus } from "@/lib/engine";
-import { MARKETS } from "@/lib/markets";
+import { listMarkets } from "@/lib/providers";
 
-export default function Discover() {
-  const markets = MARKETS.map((m) => ({ ...m, consensus: baselineConsensus(m) }));
-  const avgConf = Math.round((markets.reduce((s, m) => s + m.consensus.confidence, 0) / markets.length) * 100);
-  const disagreements = markets.filter((m) => Math.abs(m.consensus.edge) >= 3).length;
+export const revalidate = 60;
+
+export default async function Discover() {
+  const markets = (await listMarkets()).map((m) => ({ ...m, consensus: baselineConsensus(m) }));
+  const called = markets.flatMap((m) => (m.consensus ? [m.consensus] : []));
+  const avgConf = called.length ? Math.round((called.reduce((s, c) => s + c.confidence, 0) / called.length) * 100) : 0;
+  const disagreements = called.filter((c) => Math.abs(c.edge) >= 3).length;
 
   return (
     <>
