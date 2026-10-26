@@ -62,7 +62,9 @@ export default function FollowingPage() {
                   <b>{f.handle}</b>
                   <div className="muted" style={{ fontSize: 12.5 }}>
                     {f.platform === "reddit" ? "Reddit community" : "X account"} ·{" "}
-                    {hasSampleData(f) ? "posts in demo dataset" : "live ingestion coming soon"}
+                    {f.platform === "reddit"
+                      ? "live posts on live markets"
+                      : hasSampleData(f) ? "posts in demo dataset" : "live ingestion coming soon"}
                   </div>
                 </div>
                 <button className="x-btn" aria-label={`Unfollow ${f.handle}`} onClick={() => removeFollow(f.id)}><X size={15} /></button>
@@ -130,7 +132,8 @@ export default function FollowingPage() {
               );
             })}
             <p className="muted" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
-              Demo dataset: sample posts from fictional users and sample accounts. Live Reddit and X ingestion is on the roadmap.
+              Demo dataset: sample posts from fictional users and sample accounts, used on the demo markets. On live markets,
+              Scout reads real recent posts from the subreddits you follow. X ingestion is on the roadmap.
             </p>
           </div>
         </section>

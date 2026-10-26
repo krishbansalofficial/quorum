@@ -1,6 +1,7 @@
 import { buildDebate, scriptToEvents } from "@/lib/engine";
 import { withLiveTakes } from "@/lib/llm";
-import { getMarket } from "@/lib/markets";
+import { loadMarket } from "@/lib/providers";
+import { redditPosts } from "@/lib/reddit";
 import type { FollowedSource } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const market = getMarket(id);
+  const market = await loadMarket(id);
   if (!market) return new Response("Market not found", { status: 404 });
 
   const body = (await req.json().catch(() => ({}))) as { follows?: FollowedSource[]; pro?: boolean };
@@ -24,8 +25,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     async start(controller) {
       const send = (e: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
       try {
-        const live = await withLiveTakes(market);
-        const script = buildDebate(live, { follows: body.follows ?? [], pro: !!body.pro });
+        const follows = body.follows ?? [];
+        const pro = !!body.pro;
+        // Live markets have no demo posts, so Scout reads the followed subreddits instead.
+        const [live, posts] = await Promise.all([
+          withLiveTakes(market),
+          market.live && pro ? redditPosts(market, follows) : Promise.resolve(undefined),
+        ]);
+        const script = buildDebate(live, { follows, pro, posts });
         for (const event of scriptToEvents(script)) {
           send(event);
           if (event.type === "delta") await sleep(delay);

@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "node --no-warnings scripts/check-reddit.mjs"
   },
   "dependencies": {
     "next": "^16.4.1",
