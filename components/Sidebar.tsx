@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Book, Compass, Users } from "./Icons";
+import { Bars, Book, Compass, Users } from "./Icons";
 import { usePlan } from "./PlanProvider";
 
-export function Sidebar() {
+export function Sidebar({ engine }: { engine: string }) {
   const path = usePathname();
   const { pro, setPro, follows } = usePlan();
   const is = (p: string) => (p === "/" ? path === "/" || path.startsWith("/markets") : path.startsWith(p));
@@ -25,6 +25,7 @@ export function Sidebar() {
             <Users /> Following
             <span className="pro-tag chip gold" style={{ fontSize: 9 }}>{pro ? follows.length : "PRO"}</span>
           </Link>
+          <Link href="/calibration" className={is("/calibration") ? "active" : ""}><Bars /> Calibration</Link>
           <Link href="/how-it-works" className={is("/how-it-works") ? "active" : ""}><Book /> How it works</Link>
         </nav>
       </div>
@@ -38,7 +39,7 @@ export function Sidebar() {
             <button className={pro ? "on" : ""} onClick={() => setPro(true)}>Pro</button>
           </div>
         </div>
-        <div className="status"><span className="dot green" /> Analysis desk online · mock engine</div>
+        <div className="status"><span className="dot green" /> Analysis desk online · {engine}</div>
       </div>
     </aside>
   );

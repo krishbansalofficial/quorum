@@ -1,4 +1,5 @@
 import { buildDebate, scriptToEvents } from "@/lib/engine";
+import { recordCall } from "@/lib/calibration";
 import { withLiveTakes } from "@/lib/llm";
 import { loadMarket } from "@/lib/providers";
 import { redditPosts } from "@/lib/reddit";
@@ -33,6 +34,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           market.live && pro ? redditPosts(market, follows) : Promise.resolve(undefined),
         ]);
         const script = buildDebate(live, { follows, pro, posts });
+        if (market.live) await recordCall(market, script.consensus.prob);
         for (const event of scriptToEvents(script)) {
           send(event);
           if (event.type === "delta") await sleep(delay);

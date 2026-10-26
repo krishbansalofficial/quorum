@@ -4,7 +4,7 @@
 
 Casual Polymarket/Kalshi users get a short, readable debate between specialized AI agents. That debate ends in one weighted, confidence-scored call they can sanity-check before placing a bet.
 
-> **Milestone build:** this version runs on a scripted mock engine with curated demo markets. No API keys are used at this point. The debate structure, cross-examination, revision rule and weighted consensus are real. Only the argument text is scripted.
+> **Current build:** the feed shows the top live Polymarket and Kalshi markets (public APIs, no key) followed by six curated demo markets. Demo markets debate on scripted arguments with no API key. Live markets have no scripted arguments, so their debate needs `LLM_PROVIDER=anthropic`. The debate structure, cross-examination, revision rule and weighted consensus are the same for both.
 
 ## Quick start
 
@@ -22,15 +22,18 @@ app/
   markets/[id]/page.tsx    Market detail (verdict, crowd, history, signals, debate)
   following/page.tsx       Pro: follow subreddits / X accounts, see what they're saying
   how-it-works/page.tsx    Method page
+  calibration/page.tsx     Track record: committee vs crowd on resolved markets
   api/markets              GET  feed + baseline consensus
   api/debate/[id]          POST streams the debate as Server-Sent Events
 lib/
   engine.ts                Debate rounds, revision rule, weighted aggregation, confidence
   agents.ts                Agent roster + consensus weights
-  markets.ts               Demo markets + scripted agent takes   (→ replace with Polymarket/Kalshi)
+  markets.ts               Demo markets + scripted agent takes
   sources.ts               Followed sources + sample posts       (→ replace with Reddit/X ingestion)
-  llm.ts                   LLM provider layer (mock | anthropic) with automatic fallback to mock
-  providers.ts             Integration points for live data
+  llm.ts                   LLM provider layer (mock | anthropic)
+  providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
+  reddit.ts                Real subreddit posts for Scout (search RSS)   — self-check: npm run check
+  calibration.ts           Logs live committee calls, scores them once markets resolve
 components/                UI (MarketDetail = streaming debate room)
 ```
 
@@ -51,13 +54,20 @@ ANTHROPIC_API_KEY=sk-ant-...
 ANTHROPIC_MODEL=claude-haiku-5-5
 ```
 
-Each specialist then writes its own opening read. In a second pass it reads everyone's openings and picks whom to challenge. Any API failure falls back to the scripted takes, so a live demo can't break.
+Each specialist then writes its own opening read. In a second pass it reads everyone's openings and picks whom to challenge. On live markets the specialists also read the order book and recent headlines first.
+
+On an API failure, demo markets fall back to their scripted takes, so a demo can't break. Live markets show the error instead, because they have no scripted takes.
 
 ## Roadmap
 
-- [ ] Live markets from the Polymarket Gamma API and the Kalshi v2 API
-- [ ] Live Reddit ingestion for Following (public JSON API); X ingestion (paid API, which is why Following is a Pro feature)
-- [ ] News retrieval for Mara; order-book depth for Quinn
+- [x] Live markets from the Polymarket Gamma API and the Kalshi v2 API (top non-sports events)
+- [x] News headlines for Mara; order-book depth for Quinn (live markets)
+- [x] 30-day crowd price history for live markets (Polymarket CLOB, Kalshi candlesticks)
+- [x] Real Reddit posts for Scout on live markets (public search RSS; the JSON API needs OAuth)
+- [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
+- [ ] Stance detection for real Reddit posts (they count as neutral for now)
+- [ ] X ingestion (paid API, which is why Following is a Pro feature)
+- [ ] Calibration storage in a database (it's a local `data/calls.jsonl` file today, which serverless hosts can't write)
 - [ ] Accounts + saved follows (currently stored in the browser)
 - [ ] Calibration tracking: compare committee calls against resolved outcomes
 

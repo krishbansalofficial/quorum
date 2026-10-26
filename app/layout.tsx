@@ -4,6 +4,7 @@ import "./globals.css";
 import { Pulse } from "@/components/Icons";
 import { PlanProvider } from "@/components/PlanProvider";
 import { Sidebar } from "@/components/Sidebar";
+import { provider } from "@/lib/llm";
 
 export const metadata: Metadata = {
   title: "Market Consensus",
@@ -24,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <PlanProvider>
           <div className="shell">
-            <Sidebar />
+            <Sidebar engine={provider === "anthropic" ? "Claude agents" : "mock engine"} />
             <div className="main">
               <div className="container">
                 <div className="topbar">
@@ -32,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     <span style={{ color: "var(--teal)" }}><Pulse /></span> Editorial analysis for a moving world
                   </span>
                   <span style={{ display: "inline-flex", gap: 14, alignItems: "center" }}>
-                    <span className="demo-pill">DEMO DATA</span>
+                    <span className="demo-pill">LIVE + DEMO</span>
                     <Link href="/how-it-works">How it works ↗</Link>
                   </span>
                 </div>
