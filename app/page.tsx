@@ -4,7 +4,7 @@ import { MarketFeed } from "@/components/MarketFeed";
 import { baselineConsensus } from "@/lib/engine";
 import { listMarkets } from "@/lib/providers";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function Discover() {
   const markets = (await listMarkets()).map((m) => ({ ...m, consensus: baselineConsensus(m) }));

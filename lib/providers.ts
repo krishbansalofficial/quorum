@@ -20,6 +20,7 @@ const KALSHI_PREFIX = "ks-";
 const LIVE_LIMIT = 12;
 const KALSHI_LIMIT = 6;
 const KALSHI_PAGES = 3; // the events list is unsorted, so rank the first 600 by volume
+const KALSHI_CACHE_MS = 5 * 60 * 1000;
 
 interface GammaMarket {
   id: string;
@@ -135,8 +136,11 @@ function toMarket(g: GammaMarket): Market | null {
   };
 }
 
-async function getJson<T>(url: string, revalidate = 60): Promise<T> {
-  const res = await fetch(url, { next: { revalidate }, signal: AbortSignal.timeout(6000) });
+async function getJson<T>(url: string, revalidate = 60, cache: "next" | "none" = "next"): Promise<T> {
+  const res = await fetch(url, {
+    ...(cache === "next" ? { next: { revalidate } } : { cache: "no-store" }),
+    signal: AbortSignal.timeout(6000),
+  });
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return (await res.json()) as T;
 }
@@ -211,35 +215,50 @@ function kalshiToMarket(m: KalshiMarket, e: KalshiEvent): Market | null {
   };
 }
 
+let kalshiCache: { markets: Market[]; expiresAt: number } | undefined;
+let kalshiRequest: Promise<Market[]> | undefined;
+
 async function listKalshiMarkets(): Promise<Market[]> {
-  try {
-    const events: KalshiEvent[] = [];
-    let cursor = "";
-    for (let page = 0; page < KALSHI_PAGES; page++) {
-      const d = await getJson<{ events: KalshiEvent[]; cursor?: string }>(
-        `${KALSHI}/events?status=open&with_nested_markets=true&limit=200${cursor ? `&cursor=${cursor}` : ""}`,
-        300,
-      );
-      events.push(...d.events);
-      if (!d.cursor) break;
-      cursor = d.cursor;
+  if (kalshiCache && kalshiCache.expiresAt > Date.now()) return kalshiCache.markets;
+  if (kalshiRequest) return kalshiRequest;
+
+  kalshiRequest = (async () => {
+    try {
+      const events: KalshiEvent[] = [];
+      let cursor = "";
+      for (let page = 0; page < KALSHI_PAGES; page++) {
+        const d = await getJson<{ events: KalshiEvent[]; cursor?: string }>(
+          `${KALSHI}/events?status=open&with_nested_markets=true&limit=200${cursor ? `&cursor=${cursor}` : ""}`,
+          300,
+          "none",
+        );
+        events.push(...d.events);
+        if (!d.cursor) break;
+        cursor = d.cursor;
+      }
+      // ponytail: sports are skipped because the app has no Sports category and game markets close within hours.
+      const picks = events
+        .filter((e) => e.category !== "Sports")
+        .flatMap((e) => {
+          const top = (e.markets ?? [])
+            .filter((m) => m.market_type === "binary" && m.status === "active")
+            .sort((a, b) => Number(b.volume_fp) - Number(a.volume_fp))[0];
+          return top ? [{ m: top, e }] : [];
+        })
+        .sort((a, b) => Number(b.m.volume_24h_fp) - Number(a.m.volume_24h_fp))
+        .slice(0, KALSHI_LIMIT);
+      const markets = picks.flatMap(({ m, e }) => kalshiToMarket(m, e) ?? []);
+      kalshiCache = { markets, expiresAt: Date.now() + KALSHI_CACHE_MS };
+      return markets;
+    } catch (err) {
+      console.error("[live] Kalshi list failed:", err);
+      return [];
+    } finally {
+      kalshiRequest = undefined;
     }
-    // ponytail: sports are skipped because the app has no Sports category and game markets close within hours.
-    const picks = events
-      .filter((e) => e.category !== "Sports")
-      .flatMap((e) => {
-        const top = (e.markets ?? [])
-          .filter((m) => m.market_type === "binary" && m.status === "active")
-          .sort((a, b) => Number(b.volume_fp) - Number(a.volume_fp))[0];
-        return top ? [{ m: top, e }] : [];
-      })
-      .sort((a, b) => Number(b.m.volume_24h_fp) - Number(a.m.volume_24h_fp))
-      .slice(0, KALSHI_LIMIT);
-    return picks.flatMap(({ m, e }) => kalshiToMarket(m, e) ?? []);
-  } catch (err) {
-    console.error("[live] Kalshi list failed:", err);
-    return [];
-  }
+  })();
+
+  return kalshiRequest;
 }
 
 /** Feed order: live markets first, then the demo markets, which keep working offline. */
