@@ -32,7 +32,7 @@ lib/
   sources.ts               Followed sources + sample posts       (→ replace with Reddit/X ingestion)
   llm.ts                   LLM provider layer (mock | anthropic)
   providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
-  reddit.ts                Real subreddit posts for Scout (search RSS)   — self-check: npm run check
+  reddit.ts                Real subreddit posts for Scout (cached search RSS with backoff) — self-check: npm run check
   calibration.ts           Logs live committee calls, scores them once markets resolve
 components/                UI (MarketDetail = streaming debate room)
 ```
@@ -64,11 +64,11 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] News headlines for Mara; order-book depth for Quinn (live markets)
 - [x] 30-day crowd price history for live markets (Polymarket CLOB, Kalshi candlesticks)
 - [x] Real Reddit posts for Scout on live markets (public search RSS; the JSON API needs OAuth)
+- [x] Reddit RSS caching, request deduplication, retry backoff and `Retry-After` handling
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
 - [ ] Stance detection for real Reddit posts (they count as neutral for now)
 - [ ] X ingestion (paid API, which is why Following is a Pro feature)
 - [ ] Calibration storage in a database (it's a local `data/calls.jsonl` file today, which serverless hosts can't write)
 - [ ] Accounts + saved follows (currently stored in the browser)
 - [ ] Calibration tracking: compare committee calls against resolved outcomes
-
 

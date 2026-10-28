@@ -1,10 +1,13 @@
 // Self-check for the Reddit feed parser. Run: node scripts/check-reddit.mjs
 // Node strips the TypeScript types itself (Node 22.18+), and lib/reddit.ts has only type imports.
 import assert from "node:assert/strict";
-import { parseFeed, searchTerms } from "../lib/reddit.ts";
+import { parseFeed, retryAfterMs, searchTerms } from "../lib/reddit.ts";
 
 assert.equal(searchTerms("Will the U.S. invade Iran before 2027?"), "invade iran");
 assert.equal(searchTerms("Will the Fed cut rates in December?"), "fed cut rates");
+assert.equal(retryAfterMs("2"), 2000);
+assert.equal(retryAfterMs("0"), 0);
+assert.equal(retryAfterMs("not-a-delay"), null);
 
 const feed = `<feed><entry>
   <author><name>/u/steppe_strategist</name></author>
