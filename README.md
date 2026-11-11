@@ -14,6 +14,17 @@ cp .env.example .env.local   # optional — defaults to mock mode
 npm run dev                  # http://localhost:3000
 ```
 
+## Calibration database
+
+Calibration calls are stored in Vercel Postgres, which uses Neon-backed databases for new projects:
+
+1. Create a Postgres database from the Vercel project or Vercel Marketplace.
+2. Copy its connection string into `.env.local` as `DATABASE_URL`.
+3. Run [`scripts/db/schema.sql`](./scripts/db/schema.sql) once in the database's SQL editor.
+4. Restart the app and run a live-market debate. The call will be inserted into `calibration_calls`.
+
+The `/calibration` page reads the stored calls and checks Polymarket/Kalshi for outcomes when calculating scores. Keep `DATABASE_URL` private and do not commit `.env.local`.
+
 ## Architecture
 
 ```
@@ -66,9 +77,7 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Real Reddit posts for Scout on live markets (public search RSS; the JSON API needs OAuth)
 - [x] Reddit RSS caching, request deduplication, retry backoff and `Retry-After` handling
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
+- [x] Calibration calls stored in Vercel Postgres / Neon
 - [ ] Stance detection for real Reddit posts (they count as neutral for now)
 - [ ] X ingestion (paid API, which is why Following is a Pro feature)
-- [ ] Calibration storage in a database (it's a local `data/calls.jsonl` file today, which serverless hosts can't write)
 - [ ] Accounts + saved follows (currently stored in the browser)
-- [ ] Calibration tracking: compare committee calls against resolved outcomes
-

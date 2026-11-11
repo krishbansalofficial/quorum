@@ -1,27 +1,17 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
-import path from "node:path";
+import { neon } from "@neondatabase/serverless";
 import { resolution } from "./providers";
 import type { Market } from "./types";
 
-/**
- * Calibration tracking: every committee call on a live market is logged next to the
- * crowd's price at that moment. Once the market resolves, both are scored with the
- * Brier score (mean squared error against the 0/1 outcome; lower is better, and
- * always saying 50% scores 0.25).
- *
- * ponytail: an append-only JSONL file, so it only persists on a machine with a writable
- * disk (local dev, a VM). Upgrade: a database table when this is deployed serverless.
- */
-
-const LOG = path.join(process.cwd(), "data", "calls.jsonl");
+const databaseUrl = process.env.DATABASE_URL;
+const sql = databaseUrl ? neon(databaseUrl) : null;
 
 export interface Call {
   id: string;
   platform: Market["platform"];
   question: string;
-  at: string; // ISO time of the debate
-  committee: number; // committee's YES probability
-  crowd: number; // crowd's YES price at the same moment
+  at: string;
+  committee: number;
+  crowd: number;
 }
 
 export interface ScoredCall extends Call {
@@ -36,36 +26,37 @@ export interface CalibrationReport {
   crowdBrier: number | null;
 }
 
-/** Appends one call to the log. Never throws: a read-only disk just means no tracking. */
+function database(): NonNullable<typeof sql> {
+  if (!sql) throw new Error("DATABASE_URL is not set; calibration storage is unavailable");
+  return sql;
+}
+
 export async function recordCall(m: Market, committee: number): Promise<void> {
-  const call: Call = { id: m.id, platform: m.platform, question: m.question, at: new Date().toISOString(), committee, crowd: m.marketProb };
-  try {
-    await mkdir(path.dirname(LOG), { recursive: true });
-    await appendFile(LOG, JSON.stringify(call) + "\n");
-  } catch (err) {
-    console.error("[calibration] could not record call:", err);
-  }
+  await database()`
+    INSERT INTO calibration_calls (market_id, platform, question, called_at, committee, crowd)
+    VALUES (${m.id}, ${m.platform}, ${m.question}, ${new Date().toISOString()}, ${committee}, ${m.marketProb})
+  `;
 }
 
 async function readCalls(): Promise<Call[]> {
-  try {
-    const text = await readFile(LOG, "utf8");
-    return text.split("\n").flatMap((line) => {
-      try {
-        return line.trim() ? [JSON.parse(line) as Call] : [];
-      } catch {
-        return []; // a half-written line from a crash should not hide the rest
-      }
-    });
-  } catch {
-    return []; // no log yet
-  }
+  const rows = await database()`
+    SELECT market_id AS id, platform, question, called_at AS at, committee, crowd
+    FROM calibration_calls
+    ORDER BY called_at ASC
+  `;
+  return rows.map((row) => ({
+    id: String(row.id),
+    platform: row.platform as Market["platform"],
+    question: String(row.question),
+    at: new Date(String(row.at)).toISOString(),
+    committee: Number(row.committee),
+    crowd: Number(row.crowd),
+  }));
 }
 
 export const brier = (pairs: { p: number; o: 0 | 1 }[]) =>
   pairs.length ? pairs.reduce((s, { p, o }) => s + (p - o) ** 2, 0) / pairs.length : null;
 
-/** Scores every logged call whose market has resolved. Each call counts, so re-running a debate adds a data point. */
 export async function calibrationReport(): Promise<CalibrationReport> {
   const calls = await readCalls();
   const ids = [...new Set(calls.map((c) => c.id))];
