@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "check:llm": "node --experimental-strip-types --no-warnings scripts/check-llm.mjs",
     "check": "node --experimental-strip-types --no-warnings scripts/check-reddit.mjs"
   },
   "dependencies": {

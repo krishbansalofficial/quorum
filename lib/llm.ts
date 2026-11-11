@@ -1,4 +1,5 @@
 import { AGENTS, CORE_AGENTS } from "./agents";
+import { parseJson } from "./json";
 import { withLiveContext } from "./providers";
 import type { AgentId, AgentTake, Market } from "./types";
 
@@ -30,7 +31,7 @@ async function callClaude(system: string, user: string): Promise<string> {
     },
     body: JSON.stringify({
       model: process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5",
-      max_tokens: 600,
+      max_tokens: 1000,
       system,
       messages: [{ role: "user", content: user }],
     }),
@@ -41,18 +42,12 @@ async function callClaude(system: string, user: string): Promise<string> {
   return data.content.map((c) => c.text ?? "").join("");
 }
 
-function parseJson<T>(raw: string): T {
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  return JSON.parse(raw.slice(start, end + 1)) as T;
-}
-
 const marketContext = (m: Market) =>
   `Market: ${m.question}\nResolution: ${m.description}\nCrowd price for YES: ${Math.round(m.marketProb * 100)}%\nResolves: ${m.resolves}\nSignals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}${m.liveContext ? `\n${m.liveContext}` : ""}`;
 
 async function opening(m: Market, id: CoreId) {
   const a = AGENTS[id];
-  const system = `You are ${a.name}, the ${a.role} on a prediction-market analysis committee. ${a.brief} Write for casual readers with no finance background: plain English, no jargon, at most 3 sentences. Reply with JSON only.`;
+  const system = `You are ${a.name}, the ${a.role} on a prediction-market analysis committee. ${a.brief} Write for casual readers with no finance background: plain English, no jargon, at most 3 sentences. Reply with exactly one valid JSON object, with double-quoted keys and strings, no markdown, no code fences, and no text before or after it.`;
   const user = `${marketContext(m)}\n\nGive your independent read. JSON shape: {"headline": string (max 8 words), "body": string, "prob": number between 0 and 1, "evidence": [3 short strings, max 5 words each]}`;
   const out = parseJson<Omit<AgentTake, "challenge">>(await callClaude(system, user));
   const prob = Number(out.prob);
@@ -68,7 +63,7 @@ async function challenge(m: Market, id: CoreId, openings: Record<CoreId, Omit<Ag
   const others = CORE_AGENTS.filter((o) => o !== id)
     .map((o) => `${o} (${AGENTS[o].name}, ${AGENTS[o].role}) said ${Math.round(openings[o as CoreId].prob * 100)}%: ${openings[o as CoreId].body}`)
     .join("\n");
-  const system = `You are ${a.name}, the ${a.role}. You are cross-examining colleagues. Be pointed but fair, one or two sentences, address them by name. Reply with JSON only.`;
+  const system = `You are ${a.name}, the ${a.role}. You are cross-examining colleagues. Be pointed but fair, one or two sentences, address them by name. Reply with exactly one valid JSON object, with double-quoted keys and strings, no markdown, no code fences, and no text before or after it.`;
   const user = `${marketContext(m)}\n\nYour read: ${openings[id].body}\n\nColleagues:\n${others}\n\nPick the colleague whose argument is weakest and challenge it. JSON: {"to": one of ${JSON.stringify(CORE_AGENTS.filter((o) => o !== id))}, "text": string}`;
   const out = parseJson<{ to: AgentId; text: string }>(await callClaude(system, user));
   if (!CORE_AGENTS.includes(out.to) || out.to === id) throw new Error(`${a.name} challenged an invalid colleague: ${out.to}`);
