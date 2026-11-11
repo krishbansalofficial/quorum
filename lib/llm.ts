@@ -16,6 +16,7 @@ import type { AgentId, AgentTake, Market } from "./types";
  */
 
 export const provider = (process.env.LLM_PROVIDER ?? "mock").toLowerCase();
+export const model = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 
 type CoreId = Exclude<AgentId, "scout">;
 
@@ -30,20 +31,29 @@ async function callClaude(system: string, user: string): Promise<string> {
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model: process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5",
-      max_tokens: 1000,
+      model,
+      // Thinking is on by default for current models and counts toward max_tokens,
+      // so leave room for it on top of the short JSON reply.
+      max_tokens: 4000,
+      // Set explicitly: the default differs by model (medium on Haiku/Opus, high on Sonnet).
+      output_config: { effort: "medium" },
       system,
       messages: [{ role: "user", content: user }],
     }),
     signal: AbortSignal.timeout(30000), // a hung call would otherwise stall the debate stream
   });
   if (!res.ok) throw new Error(`Anthropic API ${res.status}: ${await res.text()}`);
-  const data = (await res.json()) as { content: { type: string; text?: string }[] };
-  return data.content.map((c) => c.text ?? "").join("");
+  const data = (await res.json()) as { content: { type: string; text?: string }[]; stop_reason?: string };
+  if (data.stop_reason === "max_tokens") throw new Error("Claude's reply was cut off (max_tokens)");
+  if (data.stop_reason === "refusal") throw new Error("Claude declined to answer");
+  return data.content.map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("");
 }
 
+// Models assume it's still their training cutoff unless told the date.
+const today = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+
 const marketContext = (m: Market) =>
-  `Market: ${m.question}\nResolution: ${m.description}\nCrowd price for YES: ${Math.round(m.marketProb * 100)}%\nResolves: ${m.resolves}\nSignals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}${m.liveContext ? `\n${m.liveContext}` : ""}`;
+  `Today's date: ${today()}. Your training data is older than this, so trust the evidence below over what you remember.\nMarket: ${m.question}\nResolution: ${m.description}${m.extraRules ? `\nResolution details: ${m.extraRules}` : ""}\nCrowd price for YES: ${Math.round(m.marketProb * 100)}%\nResolves: ${m.resolves}\nSignals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}${m.liveContext ? `\n${m.liveContext}` : ""}`;
 
 async function opening(m: Market, id: CoreId) {
   const a = AGENTS[id];

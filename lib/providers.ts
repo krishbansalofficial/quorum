@@ -46,6 +46,7 @@ interface KalshiMarket {
   title: string;
   yes_sub_title: string;
   rules_primary: string;
+  rules_secondary?: string;
   close_time: string;
   last_price_dollars: string;
   previous_price_dollars: string;
@@ -187,6 +188,7 @@ function kalshiToMarket(m: KalshiMarket, e: KalshiEvent): Market | null {
     // Multi-outcome events ("Who will be the next Speaker?") become one yes/no question per outcome.
     question: single ? m.title : `${e.title.replace(/\?\s*$/, "")} — ${m.yes_sub_title}?`,
     description: m.rules_primary,
+    extraRules: m.rules_secondary?.trim() || undefined,
     category: KALSHI_CATEGORIES[e.category] ?? categorise(e.title),
     platform: "Kalshi",
     marketProb: yes,
@@ -407,38 +409,55 @@ const tag = (xml: string, name: string) =>
 const decode = (s: string) =>
   s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 
-async function headlines(question: string): Promise<{ title: string; source: string }[]> {
+async function headlines(question: string): Promise<{ title: string; source: string; date: number }[]> {
   try {
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(question)}&hl=en-US&gl=US&ceid=US:en`;
     const res = await fetch(url, { next: { revalidate: 900 }, signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error(`Google News responded ${res.status}`);
     const xml = await res.text();
-    return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 6).map(([, body]) => {
+    const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 20).map(([, body]) => {
       const source = decode(tag(body, "source"));
       let title = decode(tag(body, "title"));
       // Google appends " - Source" to every title; the source is already shown separately.
       if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3));
-      return { title, source };
+      return { title, source, date: new Date(tag(body, "pubDate")).getTime() };
     });
+    // Newest first, so the agents see what changed lately rather than the most "relevant" old story.
+    return items.sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, 8);
   } catch (err) {
     console.error("[live] headlines failed:", err);
     return [];
   }
 }
 
-/** Adds the order book and recent headlines that the live agents read before they write. */
+const shortDate = (ms: number) =>
+  Number.isFinite(ms) ? new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "undated";
+
+/** The 30-day crowd price as a few readable numbers, since the agents can't see the chart. */
+function describeHistory(h: Market["history"]): string | null {
+  if (h.length < 2) return null;
+  const ps = h.map((p) => p.market);
+  const at = (i: number) => `${cents(h[i].market)} (${h[i].label})`;
+  const weekAgo = h.length >= 9 ? ` → ${at(h.length - 8)} a week before the last close` : "";
+  // The last daily close can lag the live quote, which the agents get separately as the crowd price.
+  return `Daily closing YES price over the last ${h.length} days: ${at(0)}${weekAgo} → ${at(h.length - 1)} at the last close. Range ${cents(Math.min(...ps))}–${cents(Math.max(...ps))}.`;
+}
+
+/** Adds the order book, price history and recent headlines that the live agents read before they write. */
 export async function withLiveContext(m: Market): Promise<Market> {
   if (!m.live) return m;
-  const [book, news] = await Promise.all([orderBook(m), headlines(m.question)]);
+  const [book, news, history] = await Promise.all([orderBook(m), headlines(m.question), priceHistory(m)]);
   const lines: string[] = [];
+  const trend = describeHistory(history);
+  if (trend) lines.push(trend);
   if (book) {
     lines.push(
       `Order book (YES side): best bid ${cents(book.bid)}, best ask ${cents(book.ask)}. Within 5¢ of the midpoint: ${Math.round(book.bidDepth).toLocaleString("en-US")} shares to buy vs ${Math.round(book.askDepth).toLocaleString("en-US")} to sell.`,
     );
   }
-  if (news.length) lines.push(`Recent headlines:\n${news.map((n) => `- ${n.title} (${n.source})`).join("\n")}`);
+  if (news.length) lines.push(`Recent headlines, newest first:\n${news.map((n) => `- ${shortDate(n.date)}: ${n.title} (${n.source})`).join("\n")}`);
   return {
     ...m,
-    liveContext: lines.join("\n") || "No order book or headlines could be fetched. Reason from the rules and the price alone.",
+    liveContext: lines.join("\n") || "No order book, price history or headlines could be fetched. Reason from the rules and the price alone.",
   };
 }

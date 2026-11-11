@@ -52,7 +52,9 @@ export interface Market {
   /** Kalshi market and series tickers, used for the order book and price history. */
   ticker?: string;
   series?: string;
-  /** Extra evidence (order book, headlines) the live agents read before they write. */
+  /** Fine print beyond `description` (Kalshi's secondary rules). Read by the agents, not shown in the UI. */
+  extraRules?: string;
+  /** Extra evidence (order book, headlines, price history) the live agents read before they write. */
   liveContext?: string;
 }
 

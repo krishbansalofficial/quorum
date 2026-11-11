@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { resolution } from "./providers";
-import type { Market } from "./types";
+import type { AgentId, ConsensusResult, Market } from "./types";
 
 const databaseUrl = process.env.DATABASE_URL;
 const sql = databaseUrl ? neon(databaseUrl) : null;
@@ -31,10 +31,24 @@ function database(): NonNullable<typeof sql> {
   return sql;
 }
 
-export async function recordCall(m: Market, committee: number): Promise<void> {
+/**
+ * Logs one committee call. `m` must carry the takes the committee argued from: they are the only
+ * LLM-written part of a debate, so the rest (revisions, consensus) can be rebuilt from them later.
+ */
+export async function recordCall(m: Market, consensus: ConsensusResult, model: string): Promise<void> {
+  const revised = new Map(consensus.weights.map((w) => [w.agent, w.prob]));
+  const agents: Record<string, unknown> = Object.fromEntries(
+    Object.entries(m.takes ?? {}).map(([id, t]) => [
+      id,
+      { opening: t.prob, revised: revised.get(id as AgentId) ?? null, headline: t.headline, body: t.body, evidence: t.evidence, challenge: t.challenge },
+    ]),
+  );
+  // Scout's number depends on the viewer's followed sources, so only the number is kept.
+  if (revised.has("scout")) agents.scout = { revised: revised.get("scout")! };
   await database()`
-    INSERT INTO calibration_calls (market_id, platform, question, called_at, committee, crowd)
-    VALUES (${m.id}, ${m.platform}, ${m.question}, ${new Date().toISOString()}, ${committee}, ${m.marketProb})
+    INSERT INTO calibration_calls (market_id, platform, question, called_at, committee, crowd, model, confidence, agents)
+    VALUES (${m.id}, ${m.platform}, ${m.question}, ${new Date().toISOString()}, ${consensus.prob}, ${m.marketProb},
+            ${model}, ${consensus.confidence}, ${JSON.stringify(agents)}::jsonb)
   `;
 }
 

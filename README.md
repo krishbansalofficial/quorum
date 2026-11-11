@@ -20,8 +20,8 @@ Calibration calls are stored in Vercel Postgres, which uses Neon-backed database
 
 1. Create a Postgres database from the Vercel project or Vercel Marketplace.
 2. Copy its connection string into `.env.local` as `DATABASE_URL`.
-3. Run [`scripts/db/schema.sql`](./scripts/db/schema.sql) once in the database's SQL editor.
-4. Restart the app and run a live-market debate. The call will be inserted into `calibration_calls`.
+3. Run [`scripts/db/schema.sql`](./scripts/db/schema.sql) in the database's SQL editor. It is safe to re-run, and must be re-run after it changes (it adds new columns to an existing table).
+4. Restart the app and run a live-market debate. The call will be inserted into `calibration_calls`, with the model, the confidence score and each agent's opening and revised numbers, argument and challenge (`agents`, JSON).
 
 The `/calibration` page reads the stored calls and checks Polymarket/Kalshi for outcomes when calculating scores. Keep `DATABASE_URL` private and do not commit `.env.local`.
 
