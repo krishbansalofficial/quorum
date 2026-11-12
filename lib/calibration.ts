@@ -12,6 +12,8 @@ export interface Call {
   at: string;
   committee: number;
   crowd: number;
+  /** Per-agent opening and revised probabilities, for the debate ablation. Missing on early rows. */
+  agents?: Record<string, { opening?: number; revised?: number | null }>;
 }
 
 export interface ScoredCall extends Call {
@@ -24,6 +26,8 @@ export interface CalibrationReport {
   pending: Call[];
   committeeBrier: number | null;
   crowdBrier: number | null;
+  /** Debate ablation on resolved calls that logged agents: does arguing beat averaging the openings? */
+  ablation: { calls: number; openingMean: number | null; revisedMean: number | null; committee: number | null; crowd: number | null; perAgent: Record<string, number | null> };
 }
 
 function database(): NonNullable<typeof sql> {
@@ -54,7 +58,7 @@ export async function recordCall(m: Market, consensus: ConsensusResult, model: s
 
 async function readCalls(): Promise<Call[]> {
   const rows = await database()`
-    SELECT market_id AS id, platform, question, called_at AS at, committee, crowd
+    SELECT market_id AS id, platform, question, called_at AS at, committee, crowd, agents
     FROM calibration_calls
     ORDER BY called_at ASC
   `;
@@ -65,6 +69,7 @@ async function readCalls(): Promise<Call[]> {
     at: new Date(String(row.at)).toISOString(),
     committee: Number(row.committee),
     crowd: Number(row.crowd),
+    agents: (row.agents ?? undefined) as Call["agents"],
   }));
 }
 
@@ -88,5 +93,23 @@ export async function calibrationReport(): Promise<CalibrationReport> {
     pending,
     committeeBrier: brier(resolved.map((c) => ({ p: c.committee, o: c.outcome }))),
     crowdBrier: brier(resolved.map((c) => ({ p: c.crowd, o: c.outcome }))),
+    ablation: ablation(resolved),
+  };
+}
+
+const CORE = ["quinn", "mara", "atlas", "rhea"];
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+
+/** Brier scores for each way of combining the agents, on the same resolved calls. */
+export function ablation(resolved: ScoredCall[]): CalibrationReport["ablation"] {
+  const rows = resolved.filter((c) => c.agents && CORE.every((id) => typeof c.agents![id]?.opening === "number"));
+  const score = (f: (c: ScoredCall) => number) => brier(rows.map((c) => ({ p: f(c), o: c.outcome })).filter(({ p }) => Number.isFinite(p)));
+  return {
+    calls: rows.length,
+    openingMean: score((c) => mean(CORE.map((id) => c.agents![id].opening!))),
+    revisedMean: score((c) => mean(CORE.map((id) => c.agents![id].revised ?? NaN).filter(Number.isFinite))),
+    committee: score((c) => c.committee),
+    crowd: score((c) => c.crowd),
+    perAgent: Object.fromEntries(CORE.map((id) => [id, score((c) => c.agents![id].opening!)])),
   };
 }
