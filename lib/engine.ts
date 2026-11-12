@@ -104,7 +104,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
         headline: "Nothing from your sources yet",
         text:
           follows.length === 0
-            ? "You aren't following any sources yet. Add a subreddit or an X account on the Following page and I'll bring their view into the debate."
+            ? "You aren't following any sources yet. Add a subreddit on the Following page and I'll bring their view into the debate."
             : "None of the sources you follow have posted about this market recently, so I'm sitting this one out. My weight is redistributed to the other specialists.",
       });
     }

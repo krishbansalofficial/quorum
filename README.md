@@ -31,7 +31,7 @@ The `/calibration` page reads the stored calls and checks Polymarket/Kalshi for 
 app/
   page.tsx                 Discover feed
   markets/[id]/page.tsx    Market detail (verdict, crowd, history, signals, debate)
-  following/page.tsx       Pro: follow subreddits / X accounts, see what they're saying
+  following/page.tsx       Pro: follow subreddits, see what they're saying
   how-it-works/page.tsx    Method page
   calibration/page.tsx     Track record: committee vs crowd on resolved markets
   api/markets              GET  feed + baseline consensus
@@ -40,7 +40,7 @@ lib/
   engine.ts                Debate rounds, revision rule, weighted aggregation, confidence
   agents.ts                Agent roster + consensus weights
   markets.ts               Demo markets + scripted agent takes
-  sources.ts               Followed sources + sample posts       (→ replace with Reddit/X ingestion)
+  sources.ts               Followed sources + sample posts       (demo markets; live markets use lib/reddit.ts)
   llm.ts                   LLM provider layer (mock | anthropic)
   providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
   reddit.ts                Real subreddit posts for Scout (cached search RSS with backoff) — self-check: npm run check
@@ -79,5 +79,5 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
 - [x] Calibration calls stored in Vercel Postgres / Neon
 - [x] Stance detection for real Reddit posts: one LLM pass labels them yes / no / neutral (mock mode keeps them neutral)
-- [ ] X ingestion (paid API, which is why Following is a Pro feature)
+- [x] Dropped X: no free API, and Reddit covers Scout's sources
 - [ ] Accounts + saved follows (currently stored in the browser)
