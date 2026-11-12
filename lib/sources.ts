@@ -1,5 +1,8 @@
 import type { FollowedSource, Market, SourcePost, SourcePlatform } from "./types";
 
+/** A newsletter host such as natesilver.net or tellingthefuture.substack.com. Never an IP or localhost. */
+export const SUBSTACK_HOST = /^(?!localhost\b)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+
 // DEMO DATA — sample sources for the "Following" (Pro) feature.
 // X accounts below are fictional. Subreddit posts are illustrative and
 // attributed to fictional usernames. Real ingestion lives behind
@@ -11,6 +14,11 @@ export const SUGGESTED_SOURCES: (FollowedSource & { blurb: string })[] = [
   { id: "reddit:r/geopolitics", platform: "reddit", handle: "r/geopolitics", blurb: "Foreign policy and conflicts" },
   { id: "reddit:r/climate", platform: "reddit", handle: "r/climate", blurb: "Climate science and records" },
   { id: "reddit:r/GamingLeaksAndRumours", platform: "reddit", handle: "r/GamingLeaksAndRumours", blurb: "Release dates and leaks" },
+  { id: "substack:natesilver.net", platform: "substack", handle: "natesilver.net", blurb: "Silver Bulletin: Nate Silver on elections and odds" },
+  { id: "substack:www.gelliottmorris.com", platform: "substack", handle: "www.gelliottmorris.com", blurb: "Strength In Numbers: polling and public opinion" },
+  { id: "substack:tellingthefuture.substack.com", platform: "substack", handle: "tellingthefuture.substack.com", blurb: "Telling the Future: a superforecaster's calls" },
+  { id: "substack:www.noahpinion.blog", platform: "substack", handle: "www.noahpinion.blog", blurb: "Noahpinion: economics and policy" },
+  { id: "substack:news.polymarket.com", platform: "substack", handle: "news.polymarket.com", blurb: "The Oracle: Polymarket's own newsletter" },
   { id: "x:@macro_maven", platform: "x", handle: "@macro_maven", blurb: "Fed watcher (sample account)" },
   { id: "x:@poll_plainer", platform: "x", handle: "@poll_plainer", blurb: "Polls explained (sample account)" },
   { id: "x:@brusselsbrief", platform: "x", handle: "@brusselsbrief", blurb: "EU tech policy (sample account)" },
@@ -46,9 +54,14 @@ export function parseHandle(raw: string): FollowedSource | null {
   let handle: string;
   const reddit = s.match(/^(?:https?:\/\/(?:www\.)?reddit\.com\/)?\/?r\/([A-Za-z0-9_]{2,21})\/?$/i);
   const x = s.match(/^(?:https?:\/\/(?:www\.)?(?:x|twitter)\.com\/)?@?([A-Za-z0-9_]{1,15})\/?$/i);
+  // A newsletter host or URL (X handles can't contain dots): natesilver.net, name.substack.com/p/...
+  const host = s.match(/^(?:https?:\/\/)?([^/\s?#]+)/i)?.[1]?.toLowerCase().replace(/\.$/, "");
   if (reddit) {
     platform = "reddit";
     handle = `r/${reddit[1]}`;
+  } else if (host && host.includes(".") && !/^(www\.)?(x|twitter|reddit)\.com$/.test(host) && SUBSTACK_HOST.test(host)) {
+    platform = "substack";
+    handle = host;
   } else if (x) {
     platform = "x";
     handle = `@${x[1]}`;

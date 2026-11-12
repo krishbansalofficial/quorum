@@ -1,7 +1,7 @@
 import { AGENTS, CORE_AGENTS } from "./agents";
 import { parseJson } from "./json";
 import { withLiveContext } from "./providers";
-import type { AgentId, AgentTake, Market } from "./types";
+import type { AgentId, AgentTake, Market, SourcePost } from "./types";
 
 /**
  * LLM provider layer.
@@ -100,5 +100,32 @@ export async function withLiveTakes(m: Market): Promise<Market> {
     if (m.live) throw new Error(`The committee could not run: ${err instanceof Error ? err.message.slice(0, 200) : "unknown error"}`);
     console.error("[llm] falling back to scripted takes:", err);
     return m;
+  }
+}
+
+type Label = SourcePost["stance"] | "off-topic";
+
+/**
+ * Labels each real post yes/no/neutral for this market, and drops posts that only matched on keywords.
+ * One call per debate, on the committee's model: telling indirect evidence from loosely related news
+ * is a judgement call that Haiku gets wrong too often. On any failure the posts stay neutral, so Scout still runs.
+ */
+export async function labelStances(m: Market, posts: SourcePost[]): Promise<SourcePost[]> {
+  if (provider !== "anthropic" || posts.length === 0) return posts;
+  const system =
+    "You label posts for a prediction-market committee. For each post, decide what it implies about the market resolving YES. Reply with exactly one valid JSON object, with double-quoted keys and strings, no markdown, no code fences, and no text before or after it.";
+  const list = posts.map((p, i) => `${i}. ${p.author}: ${p.text}`).join("\n");
+  const user = `Market: ${m.question}\nResolution: ${m.description}\n\nPosts:\n${list}\n\nFor each post, in order, give one label: "yes" if it gives evidence that makes YES more likely, "no" if it gives evidence that makes YES less likely, "neutral" if it bears on this outcome but doesn't lean, or "off-topic" if it doesn't bear on this outcome. Evidence can be indirect when the outcome depends on it: which party wins the House bears on who becomes Speaker. But a party's general fortunes say little about whether one particular long-shot person wins a nomination, so that is "off-topic". JSON: {"labels": [${posts.length} strings]}`;
+  try {
+    const out = parseJson<{ labels: Label[] }>(await callClaude(system, user));
+    if (!Array.isArray(out.labels) || out.labels.length !== posts.length) throw new Error("label count mismatch");
+    return posts.flatMap((p, i) => {
+      const l = String(out.labels[i]).toLowerCase();
+      if (l === "off-topic") return [];
+      return [{ ...p, stance: l === "yes" || l === "no" ? l : "neutral" }];
+    });
+  } catch (err) {
+    console.error("[llm] stance labelling failed, keeping posts neutral:", err);
+    return posts;
   }
 }

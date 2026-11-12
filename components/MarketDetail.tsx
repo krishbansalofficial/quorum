@@ -195,7 +195,7 @@ export function MarketDetail({
               <Users />
               <div>
                 <b>Bring the voices you trust into the room.</b>
-                <div style={{ fontSize: 13.5 }}>Pro adds Scout, who argues from the subreddits and X accounts you follow.</div>
+                <div style={{ fontSize: 13.5 }}>Pro adds Scout, who argues from the subreddits, Substack newsletters and X accounts you follow.</div>
               </div>
             </div>
             <Link href="/following" className="btn btn-dark">See Following</Link>
@@ -270,8 +270,8 @@ function Message({ m, typing }: { m: DebateMessage; typing: boolean }) {
         {!typing && m.citedPosts?.map((p) => (
           <div key={p.text} className="post">
             <div className="src">
-              <span className={`ic ${p.sourceId.startsWith("x:") ? "x" : "reddit"}`} style={{ width: 18, height: 18, borderRadius: 5, display: "grid", placeItems: "center", color: "#fff", fontSize: 10 }}>
-                {p.sourceId.startsWith("x:") ? "𝕏" : "r"}
+              <span className={`ic ${p.sourceId.split(":")[0]}`} style={{ width: 18, height: 18, borderRadius: 5, display: "grid", placeItems: "center", color: "#fff", fontSize: 10 }}>
+                {p.sourceId.startsWith("x:") ? "𝕏" : p.sourceId.startsWith("substack:") ? "S" : "r"}
               </span>
               <b>{p.author}</b> in {p.sourceId.split(":")[1]} · {p.ago} · {p.engagement}
               <span className={`chip ${p.stance === "no" ? "" : "gold"}`} style={{ marginLeft: "auto", fontSize: 9 }}>{p.stance}</span>

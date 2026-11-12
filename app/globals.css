@@ -212,6 +212,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02e
 .src-item .ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13px; flex: none; }
 .ic.reddit { background: #ff5700; }
 .ic.x { background: #111; }
+.ic.substack { background: #ff6719; }
 .src-item .x-btn { margin-left: auto; border: 0; background: transparent; color: var(--muted); padding: 6px; border-radius: 8px; }
 .src-item .x-btn:hover { background: var(--red-soft); color: var(--red); }
 .suggest { display: flex; gap: 8px; flex-wrap: wrap; }

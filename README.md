@@ -44,6 +44,7 @@ lib/
   llm.ts                   LLM provider layer (mock | anthropic)
   providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
   reddit.ts                Real subreddit posts for Scout (cached search RSS with backoff) — self-check: npm run check
+  substack.ts              Real newsletter posts for Scout (each newsletter's /feed, matched by keywords)
   calibration.ts           Logs live committee calls, scores them once markets resolve
 components/                UI (MarketDetail = streaming debate room)
 ```
@@ -78,6 +79,7 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Reddit RSS caching, request deduplication, retry backoff and `Retry-After` handling
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
 - [x] Calibration calls stored in Vercel Postgres / Neon
-- [ ] Stance detection for real Reddit posts (they count as neutral for now)
+- [x] Substack newsletters for Scout (public `/feed` RSS of any newsletter, e.g. `natesilver.net`)
+- [x] Stance detection for real Reddit and Substack posts (one Claude call labels them yes / no / neutral and drops off-topic ones)
 - [ ] X ingestion (paid API, which is why Following is a Pro feature)
 - [ ] Accounts + saved follows (currently stored in the browser)
