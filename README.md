@@ -31,7 +31,7 @@ The `/calibration` page reads the stored calls and checks Polymarket/Kalshi for 
 app/
   page.tsx                 Discover feed
   markets/[id]/page.tsx    Market detail (verdict, crowd, history, signals, debate)
-  following/page.tsx       Pro: follow subreddits, see what they're saying
+  following/page.tsx       Pro: follow subreddits / Substack newsletters, see what they're saying
   how-it-works/page.tsx    Method page
   calibration/page.tsx     Track record: committee vs crowd on resolved markets
   api/markets              GET  feed + baseline consensus
@@ -40,10 +40,11 @@ lib/
   engine.ts                Debate rounds, revision rule, weighted aggregation, confidence
   agents.ts                Agent roster + consensus weights
   markets.ts               Demo markets + scripted agent takes
-  sources.ts               Followed sources + sample posts       (demo markets; live markets use lib/reddit.ts)
+  sources.ts               Followed sources + sample posts       (demo markets; live markets use reddit.ts / substack.ts)
   llm.ts                   LLM provider layer (mock | anthropic)
   providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
   reddit.ts                Real subreddit posts for Scout (cached search RSS with backoff) — self-check: npm run check
+  substack.ts              Real newsletter posts for Scout (each newsletter's /feed, matched by keywords)
   calibration.ts           Logs live committee calls, scores them once markets resolve
 components/                UI (MarketDetail = streaming debate room)
 ```
@@ -78,6 +79,9 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Reddit RSS caching, request deduplication, retry backoff and `Retry-After` handling
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
 - [x] Calibration calls stored in Vercel Postgres / Neon
-- [x] Stance detection for real Reddit posts: one LLM pass labels them yes / no / neutral (mock mode keeps them neutral)
-- [x] Dropped X: no free API, and Reddit covers Scout's sources
+- [x] Substack newsletters for Scout (public `/feed` RSS of any newsletter, e.g. `natesilver.net`)
+- [x] Stance detection for real Reddit and Substack posts (one Claude call labels them yes / no / neutral and drops off-topic ones)
+- [x] Dropped X: no free API, and Reddit + Substack cover Scout's sources
+- [x] Debate ablation on `/calibration`: openings average vs post-debate average vs committee vs crowd vs each agent
+- [x] Forward test: `npm run forward-test` debates live markets resolving this year and logs each call
 - [ ] Accounts + saved follows (currently stored in the browser)

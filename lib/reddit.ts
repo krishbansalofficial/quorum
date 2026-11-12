@@ -29,23 +29,28 @@ const STOP = new Set(
   "will the a an of in on at by to for be is are was before after than this that with from and or not who what which when how does do did its it end 2025 2026 2027 2028 2029 2030 yes no".split(" "),
 );
 
-/** The question's distinctive words. Reddit search ANDs its terms, so keep it to three. */
-export function searchTerms(question: string): string {
+/** The question's distinctive words. Reddit search ANDs its terms, so it keeps the default of three. */
+export function searchTerms(question: string, max = 3): string {
   return question
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter((w) => w.length > 2 && !STOP.has(w))
-    .slice(0, 3)
+    .slice(0, max)
     .join(" ");
 }
 
 const tag = (xml: string, name: string) => xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`))?.[1] ?? "";
 const decode = (s: string) =>
-  s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-const plain = (html: string) => decode(decode(html).replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  s
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    // Numeric entities (Substack writes dashes and curly quotes as &#8212; &#8217; …).
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&amp;/g, "&");
+export const plain = (html: string) => decode(decode(html).replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
-function ago(iso: string): string {
+export function ago(iso: string): string {
   const hours = (Date.now() - new Date(iso).getTime()) / 3.6e6;
   if (!Number.isFinite(hours)) return "recently";
   return hours < 1 ? "just now" : hours < 48 ? `${Math.round(hours)}h` : `${Math.round(hours / 24)}d`;
@@ -155,7 +160,7 @@ export function parseFeed(xml: string, sourceId: string, marketId: string): Sour
       sourceId,
       author: decode(tag(tag(e, "author"), "name")).replace(/^\/u\//, "u/"),
       text: body && body !== title ? `${title} — ${body.slice(0, 220)}${body.length > 220 ? "…" : ""}` : title,
-      // Neutral until withStances (lib/llm.ts) classifies the post.
+      // Neutral until labelStances (lib/llm.ts) classifies the post.
       stance: "neutral",
       marketIds: [marketId],
       ago: ago(tag(e, "published") || tag(e, "updated")),

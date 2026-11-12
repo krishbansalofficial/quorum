@@ -58,10 +58,10 @@ export interface Market {
   liveContext?: string;
 }
 
-export type SourcePlatform = "reddit";
+export type SourcePlatform = "reddit" | "substack";
 
 export interface FollowedSource {
-  id: string; // e.g. "reddit:r/Economics"
+  id: string; // e.g. "reddit:r/Economics" or "substack:natesilver.net"
   platform: SourcePlatform;
   handle: string; // "r/Economics" or "@macro_maven"
 }

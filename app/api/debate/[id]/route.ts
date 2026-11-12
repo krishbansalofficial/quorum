@@ -1,13 +1,20 @@
 import { buildDebate, scriptToEvents } from "@/lib/engine";
 import { recordCall } from "@/lib/calibration";
-import { model, withLiveTakes, withStances } from "@/lib/llm";
+import { labelStances, model, withLiveTakes } from "@/lib/llm";
 import { loadMarket } from "@/lib/providers";
 import { redditPosts } from "@/lib/reddit";
-import type { FollowedSource } from "@/lib/types";
+import { substackPosts } from "@/lib/substack";
+import type { FollowedSource, Market } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Real posts from the followed subreddits and newsletters, labelled yes/no/neutral for Scout. */
+async function livePosts(market: Market, follows: FollowedSource[]) {
+  const [reddit, substack] = await Promise.all([redditPosts(market, follows), substackPosts(market, follows)]);
+  return labelStances(market, [...substack, ...reddit]);
+}
 
 /**
  * POST /api/debate/:marketId  { follows: FollowedSource[], pro: boolean }
@@ -28,13 +35,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       try {
         const follows = body.follows ?? [];
         const pro = !!body.pro;
-        // Live markets have no demo posts, so Scout reads the followed subreddits instead.
-        const [live, rawPosts] = await Promise.all([
+        // Live markets have no demo posts, so Scout reads the followed subreddits and newsletters instead.
+        const [live, posts] = await Promise.all([
           withLiveTakes(market),
-          market.live && pro ? redditPosts(market, follows) : Promise.resolve(undefined),
+          market.live && pro ? livePosts(market, follows) : Promise.resolve(undefined),
         ]);
-        // Scout's posts get a stance (yes / no / neutral) before the debate reads them.
-        const posts = rawPosts ? await withStances(live, rawPosts) : undefined;
         const script = buildDebate(live, { follows, pro, posts });
         // Calibration logging is a side effect: a missing or down database must not sink a paid debate.
         if (market.live) await recordCall(live, script.consensus, model).catch((err) => console.error("[calibration] call not recorded:", err));

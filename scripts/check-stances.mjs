@@ -1,4 +1,4 @@
-// Self-check for the Reddit stance pass (withStances) and its wiring into the debate route.
+// Self-check for the stance pass (labelStances) and its wiring into the debate route.
 // Run: npm run check:stances   — no network, no API spend: fetch and the data modules are faked.
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -41,60 +41,68 @@ function fakeClaude(reply) {
     return Response.json({ content: [{ type: "text", text: out }], stop_reason: "end_turn" });
   };
 }
-const isStanceCall = (body) => body.system.includes("classify social media posts");
+const isStanceCall = (body) => body.system.includes("You label posts");
 
 // Mock the route's side-effect modules before anything imports them.
 mock.module(new URL("lib/providers.ts", root).href, {
   namedExports: { loadMarket: async () => market, withLiveContext: async (m) => m },
 });
 mock.module(new URL("lib/reddit.ts", root).href, {
-  namedExports: { redditPosts: async () => POSTS.map((p) => ({ ...p })), retryAfterMs: () => null },
+  namedExports: { redditPosts: async () => POSTS.map((p) => ({ ...p })), retryAfterMs: () => null, plain: (s) => s, ago: () => "1h", searchTerms: () => "" },
 });
+mock.module(new URL("lib/substack.ts", root).href, { namedExports: { substackPosts: async () => [] } });
 let recorded = [];
 mock.module(new URL("lib/calibration.ts", root).href, {
   namedExports: { recordCall: async (...args) => void recorded.push(args) },
 });
 
-const { withStances } = await import("../lib/llm.ts");
+const { labelStances: withStances } = await import("../lib/llm.ts");
 const { buildDebate } = await import("../lib/engine.ts");
 const { POST } = await import("../app/api/debate/[id]/route.ts");
 
-// Silence the expected "[llm] stance pass failed" logs; count them instead.
+// Silence the expected "[llm] stance labelling failed" logs; count them instead.
 let failures = 0;
 console.error = () => void failures++;
 
 test("labels each post from the model's reply", async () => {
-  fakeClaude(() => '{"stances": ["yes", "no", "neutral"]}');
+  fakeClaude(() => '{"labels": ["yes", "no", "neutral"]}');
   const out = await withStances(market, POSTS);
   assert.deepEqual(out.map((p) => p.stance), ["yes", "no", "neutral"]);
   assert.equal(calls.length, 1, "one call for all posts, not one per post");
 });
 
 test("sends the market and every numbered post in one request", async () => {
-  fakeClaude(() => '{"stances": ["yes", "no", "neutral"]}');
+  fakeClaude(() => '{"labels": ["yes", "no", "neutral"]}');
   await withStances(market, POSTS);
   const { url, body } = calls[0];
   assert.equal(url, "https://api.anthropic.com/v1/messages");
   const user = body.messages[0].content;
   assert.ok(user.includes(market.question));
-  POSTS.forEach((p, i) => assert.ok(user.includes(`${i + 1}. ${p.text}`), `post ${i + 1} missing`));
-  assert.ok(user.includes("array of 3 strings"));
+  POSTS.forEach((p, i) => assert.ok(user.includes(`${i}. ${p.author}: ${p.text}`), `post ${i} missing`));
+  assert.ok(user.includes("[3 strings]"));
 });
 
 test("accepts code fences, upper case and stray whitespace", async () => {
-  fakeClaude(() => '```json\n{"stances": ["YES", " No ", "Neutral"]}\n```');
+  fakeClaude(() => '```json\n{"labels": ["YES", " No ", "Neutral"]}\n```');
   const out = await withStances(market, POSTS);
   assert.deepEqual(out.map((p) => p.stance), ["yes", "no", "neutral"]);
 });
 
+test("off-topic posts are dropped", async () => {
+  fakeClaude(() => '{"labels": ["yes", "off-topic", "no"]}');
+  const out = await withStances(market, POSTS);
+  assert.deepEqual(out.map((p) => p.text), [POSTS[0].text, POSTS[2].text]);
+  assert.deepEqual(out.map((p) => p.stance), ["yes", "no"]);
+});
+
 test("unknown labels become neutral", async () => {
-  fakeClaude(() => '{"stances": ["maybe", null, 1]}');
+  fakeClaude(() => '{"labels": ["maybe", null, 1]}');
   const out = await withStances(market, POSTS);
   assert.deepEqual(out.map((p) => p.stance), ["neutral", "neutral", "neutral"]);
 });
 
 test("keeps other fields and does not mutate the input", async () => {
-  fakeClaude(() => '{"stances": ["yes", "no", "neutral"]}');
+  fakeClaude(() => '{"labels": ["yes", "no", "neutral"]}');
   const input = POSTS.map((p) => ({ ...p }));
   const out = await withStances(market, input);
   assert.deepEqual(input.map((p) => p.stance), ["neutral", "neutral", "neutral"]);
@@ -102,18 +110,18 @@ test("keeps other fields and does not mutate the input", async () => {
 });
 
 const fallbackCases = {
-  "too few labels": () => '{"stances": ["yes", "no"]}',
-  "too many labels": () => '{"stances": ["yes", "no", "yes", "no"]}',
-  "stances is not an array": () => '{"stances": "yes"}',
-  "missing stances key": () => '{"labels": ["yes", "no", "neutral"]}',
+  "too few labels": () => '{"labels": ["yes", "no"]}',
+  "too many labels": () => '{"labels": ["yes", "no", "yes", "no"]}',
+  "labels is not an array": () => '{"labels": "yes"}',
+  "missing labels key": () => '{"stances": ["yes", "no", "neutral"]}',
   "no JSON at all": () => "I think they all lean yes.",
-  "broken JSON": () => '{"stances": ["yes", "no"',
+  "broken JSON": () => '{"labels": ["yes", "no"',
   "HTTP 401 bad key": () => new Response("invalid x-api-key", { status: 401 }),
   "HTTP 500": () => new Response("overloaded", { status: 500 }),
   "network error": () => {
     throw new TypeError("fetch failed");
   },
-  "reply cut off (max_tokens)": () => Response.json({ content: [{ type: "text", text: '{"stances": ["yes"' }], stop_reason: "max_tokens" }),
+  "reply cut off (max_tokens)": () => Response.json({ content: [{ type: "text", text: '{"labels": ["yes"' }], stop_reason: "max_tokens" }),
   "refusal": () => Response.json({ content: [], stop_reason: "refusal" }),
 };
 for (const [name, reply] of Object.entries(fallbackCases)) {
@@ -148,7 +156,7 @@ test("engine: labels move Scout's tally and probability", () => {
 async function runRoute(stances, { pro = true } = {}) {
   recorded = [];
   fakeClaude((body) => {
-    if (isStanceCall(body)) return typeof stances === "function" ? stances() : JSON.stringify({ stances });
+    if (isStanceCall(body)) return typeof stances === "function" ? stances() : JSON.stringify({ labels: stances });
     if (body.system.includes("cross-examining")) {
       const to = body.messages[0].content.match(/"to": one of (\[[^\]]*\])/)[1];
       return JSON.stringify({ to: JSON.parse(to)[0], text: "Your read ignores the data." });

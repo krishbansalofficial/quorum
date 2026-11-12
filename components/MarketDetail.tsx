@@ -34,7 +34,11 @@ export function MarketDetail({
   const [error, setError] = useState("");
   const debateRef = useRef<HTMLDivElement>(null);
 
-  const relevantPosts = pro ? postsForMarket(market, follows) : [];
+  // Demo markets have sample posts we can count up front. Live markets' posts are only fetched when the
+  // committee convenes, so all we know beforehand is how many sources Scout will check.
+  const relevantPosts = pro && !market.live ? postsForMarket(market, follows) : [];
+  const liveSources = pro && market.live ? follows.length : 0;
+  const scoutHasNothing = pro && (market.live ? liveSources === 0 : relevantPosts.length === 0);
   const shown = result ?? baseline;
   const personalised = !!result?.withoutSourcesProb;
 
@@ -185,7 +189,13 @@ export function MarketDetail({
             </div>
             <div className="nm">{AGENTS.scout.name} <span className="chip gold" style={{ fontSize: 9 }}>PRO</span></div>
             <div className="rl">Argues from {pro ? `your ${follows.length} source${follows.length === 1 ? "" : "s"}` : "sources you follow"}</div>
-            <div className="w">{pro ? `${relevantPosts.length} relevant post${relevantPosts.length === 1 ? "" : "s"} here` : "locked on Free"}</div>
+            <div className="w">
+              {!pro
+                ? "locked on Free"
+                : market.live
+                  ? `${liveSources} source${liveSources === 1 ? "" : "s"} checked live`
+                  : `${relevantPosts.length} relevant post${relevantPosts.length === 1 ? "" : "s"} here`}
+            </div>
           </div>
         </div>
 
@@ -195,16 +205,25 @@ export function MarketDetail({
               <Users />
               <div>
                 <b>Bring the voices you trust into the room.</b>
-                <div style={{ fontSize: 13.5 }}>Pro adds Scout, who argues from the subreddits you follow.</div>
+                <div style={{ fontSize: 13.5 }}>Pro adds Scout, who argues from the subreddits and Substack newsletters you follow.</div>
               </div>
             </div>
             <Link href="/following" className="btn btn-dark">See Following</Link>
           </div>
         )}
-        {pro && relevantPosts.length === 0 && (
+        {scoutHasNothing && (
           <div className="upsell">
             <div style={{ fontSize: 14 }}>
-              <b>None of your sources have posted about this market.</b> Scout will sit out and its weight goes back to the committee.
+              {market.live ? (
+                <>
+                  <b>You aren&apos;t following any sources yet.</b> Add a subreddit or Substack newsletter and Scout will read it
+                  here. Without one, Scout sits out and its weight goes back to the committee.
+                </>
+              ) : (
+                <>
+                  <b>None of your sources have posted about this market.</b> Scout will sit out and its weight goes back to the committee.
+                </>
+              )}
             </div>
             <Link href="/following" className="btn btn-ghost">Add sources</Link>
           </div>
@@ -270,8 +289,8 @@ function Message({ m, typing }: { m: DebateMessage; typing: boolean }) {
         {!typing && m.citedPosts?.map((p) => (
           <div key={p.text} className="post">
             <div className="src">
-              <span className="ic reddit" style={{ width: 18, height: 18, borderRadius: 5, display: "grid", placeItems: "center", color: "#fff", fontSize: 10 }}>
-                r
+              <span className={`ic ${p.sourceId.split(":")[0]}`} style={{ width: 18, height: 18, borderRadius: 5, display: "grid", placeItems: "center", color: "#fff", fontSize: 10 }}>
+                {p.sourceId.startsWith("substack:") ? "S" : "r"}
               </span>
               <b>{p.author}</b> in {p.sourceId.split(":")[1]} · {p.ago} · {p.engagement}
               <span className={`chip ${p.stance === "no" ? "" : "gold"}`} style={{ marginLeft: "auto", fontSize: 9 }}>{p.stance}</span>

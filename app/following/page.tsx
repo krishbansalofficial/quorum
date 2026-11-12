@@ -6,10 +6,13 @@ import { Arrow, Check, Plus, Star, Users, X } from "@/components/Icons";
 import { usePlan } from "@/components/PlanProvider";
 import { MARKETS } from "@/lib/markets";
 import { parseHandle, postsForFollows, SUGGESTED_SOURCES } from "@/lib/sources";
+import type { SourcePlatform } from "@/lib/types";
 
-function SourceIcon() {
-  return <span className="ic reddit">r/</span>;
+function SourceIcon({ platform }: { platform: SourcePlatform }) {
+  return <span className={`ic ${platform}`}>{platform === "substack" ? "S" : "r/"}</span>;
 }
+
+const PLATFORM_LABEL: Record<SourcePlatform, string> = { reddit: "Reddit community", substack: "Substack newsletter" };
 
 export default function FollowingPage() {
   const { pro, setPro, follows, addFollow, removeFollow, ready } = usePlan();
@@ -22,7 +25,7 @@ export default function FollowingPage() {
 
   const add = (raw: string) => {
     const s = parseHandle(raw);
-    if (!s) return setErr("Enter a subreddit like r/Economics or a reddit.com/r/... link.");
+    if (!s) return setErr("Enter a subreddit like r/Economics or a newsletter like natesilver.net.");
     if (!addFollow(s)) return setErr(`You already follow ${s.handle}.`);
     setErr("");
     setInput("");
@@ -37,17 +40,17 @@ export default function FollowingPage() {
       <span className="chip gold" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Star size={12} /> Pro</span>
       <h1 style={{ fontSize: "clamp(36px, 5vw, 56px)", marginTop: 14 }}>Following</h1>
       <p className="lede">
-        Follow the Reddit communities you already trust. Scout reads them and argues their case
+        Follow the Reddit communities and Substack newsletters you already trust. Scout reads them and argues their case
         inside every committee debate — so the consensus reflects <i>your</i> information diet, not just ours.
       </p>
 
       <div className="grid-2" style={{ marginTop: 30, alignItems: "start" }}>
         <div className="card pad">
           <div className="eyebrow dim">Your sources</div>
-          <h3 style={{ fontSize: 22, margin: "4px 0 14px" }}>Add a subreddit</h3>
+          <h3 style={{ fontSize: 22, margin: "4px 0 14px" }}>Add a subreddit or newsletter</h3>
           <form className="add-row" onSubmit={(e) => { e.preventDefault(); add(input); }}>
             <label className="search">
-              <input placeholder="r/Economics or a subreddit URL" value={input} onChange={(e) => setInput(e.target.value)} />
+              <input placeholder="r/Economics or natesilver.net" value={input} onChange={(e) => setInput(e.target.value)} />
             </label>
             <button className="btn btn-dark" type="submit"><Plus size={14} /> Follow</button>
           </form>
@@ -57,11 +60,11 @@ export default function FollowingPage() {
             {follows.length === 0 && <p className="muted" style={{ margin: 0 }}>You aren&apos;t following anyone yet. Try a suggestion below.</p>}
             {follows.map((f) => (
               <div key={f.id} className="src-item">
-                <SourceIcon />
+                <SourceIcon platform={f.platform} />
                 <div>
                   <b>{f.handle}</b>
                   <div className="muted" style={{ fontSize: 12.5 }}>
-                    Reddit community · live posts on live markets
+                    {PLATFORM_LABEL[f.platform]} · live posts on live markets
                   </div>
                 </div>
                 <button className="x-btn" aria-label={`Unfollow ${f.handle}`} onClick={() => removeFollow(f.id)}><X size={15} /></button>
@@ -130,7 +133,7 @@ export default function FollowingPage() {
             })}
             <p className="muted" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
               Demo dataset: sample posts from fictional users, used on the demo markets. On live markets,
-              Scout reads real recent posts from the subreddits you follow.
+              Scout reads real recent posts from the subreddits and Substack newsletters you follow.
             </p>
           </div>
         </section>
@@ -165,7 +168,7 @@ function Upsell({ onUpgrade }: { onUpgrade: () => void }) {
           <div className="price">$8<span style={{ fontSize: 15, fontWeight: 500 }}>/mo</span></div>
           <ul>
             {[
-              "Follow the subreddits you trust",
+              "Follow subreddits and Substack newsletters",
               "Scout joins every debate with your sources",
               "See the call with vs. without your sources",
               "Feed of markets your sources are discussing",
