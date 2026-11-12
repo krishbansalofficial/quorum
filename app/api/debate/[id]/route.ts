@@ -1,6 +1,6 @@
 import { buildDebate, scriptToEvents } from "@/lib/engine";
 import { recordCall } from "@/lib/calibration";
-import { model, withLiveTakes } from "@/lib/llm";
+import { model, withLiveTakes, withStances } from "@/lib/llm";
 import { loadMarket } from "@/lib/providers";
 import { redditPosts } from "@/lib/reddit";
 import type { FollowedSource } from "@/lib/types";
@@ -29,12 +29,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         const follows = body.follows ?? [];
         const pro = !!body.pro;
         // Live markets have no demo posts, so Scout reads the followed subreddits instead.
-        const [live, posts] = await Promise.all([
+        const [live, rawPosts] = await Promise.all([
           withLiveTakes(market),
           market.live && pro ? redditPosts(market, follows) : Promise.resolve(undefined),
         ]);
+        // Scout's posts get a stance (yes / no / neutral) before the debate reads them.
+        const posts = rawPosts ? await withStances(live, rawPosts) : undefined;
         const script = buildDebate(live, { follows, pro, posts });
-        if (market.live) await recordCall(live, script.consensus, model);
+        // Calibration logging is a side effect: a missing or down database must not sink a paid debate.
+        if (market.live) await recordCall(live, script.consensus, model).catch((err) => console.error("[calibration] call not recorded:", err));
         for (const event of scriptToEvents(script)) {
           send(event);
           if (event.type === "delta") await sleep(delay);

@@ -155,7 +155,7 @@ export function parseFeed(xml: string, sourceId: string, marketId: string): Sour
       sourceId,
       author: decode(tag(tag(e, "author"), "name")).replace(/^\/u\//, "u/"),
       text: body && body !== title ? `${title} — ${body.slice(0, 220)}${body.length > 220 ? "…" : ""}` : title,
-      // ponytail: stance unknown without a classifier, so Scout treats real posts as neutral. Upgrade: an LLM stance pass.
+      // Neutral until withStances (lib/llm.ts) classifies the post.
       stance: "neutral",
       marketIds: [marketId],
       ago: ago(tag(e, "published") || tag(e, "updated")),

@@ -1,7 +1,7 @@
 import { AGENTS, CORE_AGENTS } from "./agents";
 import { parseJson } from "./json";
 import { withLiveContext } from "./providers";
-import type { AgentId, AgentTake, Market } from "./types";
+import type { AgentId, AgentTake, Market, SourcePost } from "./types";
 
 /**
  * LLM provider layer.
@@ -100,5 +100,29 @@ export async function withLiveTakes(m: Market): Promise<Market> {
     if (m.live) throw new Error(`The committee could not run: ${err instanceof Error ? err.message.slice(0, 200) : "unknown error"}`);
     console.error("[llm] falling back to scripted takes:", err);
     return m;
+  }
+}
+
+/**
+ * Labels each real post yes / no / neutral in one call, so Scout's tally means something.
+ * Best-effort: on any failure (or in mock mode) the posts stay neutral and the debate still runs.
+ */
+export async function withStances(m: Market, posts: SourcePost[]): Promise<SourcePost[]> {
+  if (provider !== "anthropic" || posts.length === 0) return posts;
+  try {
+    const system =
+      "You classify social media posts for a prediction-market analysis committee. Reply with exactly one valid JSON object, with double-quoted keys and strings, no markdown, no code fences, and no text before or after it.";
+    const list = posts.map((p, i) => `${i + 1}. ${p.text}`).join("\n");
+    const user = `${marketContext(m)}\n\nPosts:\n${list}\n\nFor each numbered post, say whether it makes the YES outcome more likely ("yes"), less likely ("no"), or neither ("neutral"). JSON: {"stances": array of ${posts.length} strings, each "yes", "no" or "neutral", in post order}`;
+    const out = parseJson<{ stances?: unknown }>(await callClaude(system, user));
+    const stances: unknown[] = Array.isArray(out.stances) ? out.stances : [];
+    if (stances.length !== posts.length) throw new Error("stance reply did not match the post count");
+    return posts.map((p, i) => {
+      const s = String(stances[i]).trim().toLowerCase();
+      return { ...p, stance: s === "yes" || s === "no" ? s : "neutral" };
+    });
+  } catch (err) {
+    console.error("[llm] stance pass failed, keeping posts neutral:", err);
+    return posts;
   }
 }

@@ -78,6 +78,6 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Reddit RSS caching, request deduplication, retry backoff and `Retry-After` handling
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
 - [x] Calibration calls stored in Vercel Postgres / Neon
-- [ ] Stance detection for real Reddit posts (they count as neutral for now)
+- [x] Stance detection for real Reddit posts: one LLM pass labels them yes / no / neutral (mock mode keeps them neutral)
 - [ ] X ingestion (paid API, which is why Following is a Pro feature)
 - [ ] Accounts + saved follows (currently stored in the browser)
