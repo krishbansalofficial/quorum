@@ -1,3 +1,5 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { ago, plain, searchTerms } from "./reddit";
 import { SUBSTACK_HOST } from "./sources";
 import type { FollowedSource, Market, SourcePost } from "./types";
@@ -21,15 +23,60 @@ const feedCache = new Map<string, { xml: string; fetchedAt: number }>();
 const tag = (xml: string, name: string) =>
   xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`))?.[1]?.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, "") ?? "";
 
-async function fetchFeed(host: string): Promise<string | null> {
+const MAX_REDIRECTS = 3;
+
+/** Loopback, private, link-local, CGNAT, unique-local, multicast and unspecified addresses. Exported for testing. */
+export function isPrivateAddress(ip: string): boolean {
+  if (isIP(ip) === 6) {
+    const v = ip.toLowerCase();
+    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateAddress(mapped[1]);
+    return v === "::" || v === "::1" || /^f[cd]/.test(v) || /^fe[89ab]/.test(v) || /^ff/.test(v);
+  }
+  if (isIP(ip) !== 4) return true; // not an address we understand: refuse
+  const [a, b] = ip.split(".").map(Number);
+  return (
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+  );
+}
+
+/**
+ * The user picks which hosts the server fetches, so each hop must be https on the default port,
+ * a newsletter-shaped host name, and resolve only to public addresses.
+ * ponytail: checks DNS, then fetch resolves again, so a DNS-rebinding host could still slip through
+ * between the two. Upgrade: pin the vetted IP with an undici Agent `connect.lookup`.
+ */
+async function assertPublic(url: URL): Promise<void> {
+  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) throw new Error(`refused ${url.origin}`);
+  if (!SUBSTACK_HOST.test(url.hostname)) throw new Error(`refused host ${url.hostname}`);
+  const addrs = await lookup(url.hostname, { all: true });
+  if (!addrs.length || addrs.some((a) => isPrivateAddress(a.address))) throw new Error(`refused ${url.hostname}: private address`);
+}
+
+/** Fetches a newsletter's /feed, following redirects by hand so every hop is checked. Exported for testing. */
+export async function fetchFeed(host: string): Promise<string | null> {
   const hit = feedCache.get(host);
   if (hit && Date.now() - hit.fetchedAt < CACHE_TTL_MS) return hit.xml;
   try {
-    const res = await fetch(`https://${host}/feed`, {
-      headers: { "User-Agent": UA },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
+    let url = new URL(`https://${host}/feed`);
+    let res: Response;
+    for (let hop = 0; ; hop++) {
+      await assertPublic(url);
+      res = await fetch(url, {
+        headers: { "User-Agent": UA },
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+      });
+      const location = res.headers.get("location");
+      if (res.status < 300 || res.status >= 400 || !location) break;
+      if (hop >= MAX_REDIRECTS) throw new Error("too many redirects");
+      url = new URL(location, url);
+      // Some newsletters redirect to http (natesilver.net does). Upgrade it; the next hop is checked as usual.
+      if (url.protocol === "http:" && url.port === "") url.protocol = "https:";
+    }
     if (!res.ok) throw new Error(`responded ${res.status}`);
     const xml = await res.text();
     feedCache.set(host, { xml, fetchedAt: Date.now() });
