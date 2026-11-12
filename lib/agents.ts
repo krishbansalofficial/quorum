@@ -44,7 +44,7 @@ export const AGENTS: Record<AgentId, Agent> = {
     initials: "SC",
     color: "#c9971c",
     weight: 0.15,
-    brief: "Reads only the Reddit communities and X accounts you follow, and argues from them.",
+    brief: "Reads only the Reddit communities you follow, and argues from them.",
     proOnly: true,
   },
 };

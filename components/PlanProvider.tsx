@@ -29,7 +29,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const s = JSON.parse(raw);
         setProState(!!s.pro);
-        setFollows(Array.isArray(s.follows) ? s.follows : []);
+        // Drops X follows saved by older versions; only subreddits and newsletters are supported.
+        setFollows(Array.isArray(s.follows) ? s.follows.filter((f: FollowedSource) => f?.platform === "reddit" || f?.platform === "substack") : []);
       }
     } catch {}
     setReady(true);

@@ -120,7 +120,7 @@ export async function labelStances(m: Market, posts: SourcePost[]): Promise<Sour
     const out = parseJson<{ labels: Label[] }>(await callClaude(system, user));
     if (!Array.isArray(out.labels) || out.labels.length !== posts.length) throw new Error("label count mismatch");
     return posts.flatMap((p, i) => {
-      const l = String(out.labels[i]).toLowerCase();
+      const l = String(out.labels[i]).trim().toLowerCase();
       if (l === "off-topic") return [];
       return [{ ...p, stance: l === "yes" || l === "no" ? l : "neutral" }];
     });

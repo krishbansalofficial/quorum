@@ -9,7 +9,7 @@ import type { Category, Market } from "./types";
  *  - Google News RSS: headlines, read by the News agent.
  * Each call fails soft, so a network blip shows the demo markets instead of an error.
  *
- * Not wired yet: X ingestion for Scout (paid API). Reddit lives in lib/reddit.ts.
+ * Reddit posts for Scout live in lib/reddit.ts.
  */
 
 const GAMMA = "https://gamma-api.polymarket.com";

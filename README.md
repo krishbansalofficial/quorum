@@ -31,7 +31,7 @@ The `/calibration` page reads the stored calls and checks Polymarket/Kalshi for 
 app/
   page.tsx                 Discover feed
   markets/[id]/page.tsx    Market detail (verdict, crowd, history, signals, debate)
-  following/page.tsx       Pro: follow subreddits / X accounts, see what they're saying
+  following/page.tsx       Pro: follow subreddits / Substack newsletters, see what they're saying
   how-it-works/page.tsx    Method page
   calibration/page.tsx     Track record: committee vs crowd on resolved markets
   api/markets              GET  feed + baseline consensus
@@ -40,7 +40,7 @@ lib/
   engine.ts                Debate rounds, revision rule, weighted aggregation, confidence
   agents.ts                Agent roster + consensus weights
   markets.ts               Demo markets + scripted agent takes
-  sources.ts               Followed sources + sample posts       (→ replace with Reddit/X ingestion)
+  sources.ts               Followed sources + sample posts       (demo markets; live markets use reddit.ts / substack.ts)
   llm.ts                   LLM provider layer (mock | anthropic)
   providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
   reddit.ts                Real subreddit posts for Scout (cached search RSS with backoff) — self-check: npm run check
@@ -81,5 +81,7 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Calibration calls stored in Vercel Postgres / Neon
 - [x] Substack newsletters for Scout (public `/feed` RSS of any newsletter, e.g. `natesilver.net`)
 - [x] Stance detection for real Reddit and Substack posts (one Claude call labels them yes / no / neutral and drops off-topic ones)
-- [ ] X ingestion (paid API, which is why Following is a Pro feature)
+- [x] Dropped X: no free API, and Reddit + Substack cover Scout's sources
+- [x] Debate ablation on `/calibration`: openings average vs post-debate average vs committee vs crowd vs each agent
+- [x] Forward test: `npm run forward-test` debates live markets resolving this year and logs each call
 - [ ] Accounts + saved follows (currently stored in the browser)

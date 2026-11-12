@@ -36,6 +36,26 @@ export default async function CalibrationPage() {
       </div>
       {verdict && <p style={{ marginTop: 14, fontWeight: 600 }}>{verdict} ({r.resolved.length} resolved call{r.resolved.length === 1 ? "" : "s"}.)</p>}
 
+      <h2 style={{ fontSize: 26, marginTop: 36 }}>Does the debate help?</h2>
+      <p className="muted" style={{ marginTop: 6 }}>
+        The same resolved calls, scored different ways. If arguing helps, the committee and the revised numbers should beat
+        the plain average of the four opening reads.
+      </p>
+      {r.ablation.calls === 0 ? (
+        <p className="muted" style={{ margin: 0 }}>No resolved call has per-agent numbers yet.</p>
+      ) : (
+        <div className="stats" style={{ marginTop: 14 }}>
+          <div className="stat"><div className="k">Average of openings</div><div className="v">{fmt(r.ablation.openingMean)}</div></div>
+          <div className="stat"><div className="k">Average after debate</div><div className="v">{fmt(r.ablation.revisedMean)}</div></div>
+          <div className="stat"><div className="k">Weighted committee</div><div className="v">{fmt(r.ablation.committee)}</div></div>
+          <div className="stat"><div className="k">Crowd</div><div className="v">{fmt(r.ablation.crowd)}</div></div>
+          {Object.entries(r.ablation.perAgent).map(([id, b]) => (
+            <div key={id} className="stat"><div className="k">{id} alone</div><div className="v">{fmt(b)}</div></div>
+          ))}
+        </div>
+      )}
+      {r.ablation.calls > 0 && <p className="muted" style={{ fontSize: 12.5 }}>{r.ablation.calls} resolved call{r.ablation.calls === 1 ? "" : "s"} with per-agent numbers.</p>}
+
       <h2 style={{ fontSize: 26, marginTop: 36 }}>Resolved</h2>
       <div className="src-list" style={{ marginTop: 14 }}>
         {r.resolved.length === 0 && <p className="muted" style={{ margin: 0 }}>No logged market has resolved yet. Scores appear here once one does.</p>}

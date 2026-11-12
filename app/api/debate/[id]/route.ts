@@ -41,7 +41,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           market.live && pro ? livePosts(market, follows) : Promise.resolve(undefined),
         ]);
         const script = buildDebate(live, { follows, pro, posts });
-        if (market.live) await recordCall(live, script.consensus, model);
+        // Calibration logging is a side effect: a missing or down database must not sink a paid debate.
+        if (market.live) await recordCall(live, script.consensus, model).catch((err) => console.error("[calibration] call not recorded:", err));
         for (const event of scriptToEvents(script)) {
           send(event);
           if (event.type === "delta") await sleep(delay);

@@ -35,9 +35,9 @@ export function MarketDetail({
   const debateRef = useRef<HTMLDivElement>(null);
 
   // Demo markets have sample posts we can count up front. Live markets' posts are only fetched when the
-  // committee convenes, so all we know beforehand is how many followed sources can be read live (not X).
+  // committee convenes, so all we know beforehand is how many sources Scout will check.
   const relevantPosts = pro && !market.live ? postsForMarket(market, follows) : [];
-  const liveSources = pro && market.live ? follows.filter((f) => f.platform !== "x").length : 0;
+  const liveSources = pro && market.live ? follows.length : 0;
   const scoutHasNothing = pro && (market.live ? liveSources === 0 : relevantPosts.length === 0);
   const shown = result ?? baseline;
   const personalised = !!result?.withoutSourcesProb;
@@ -205,7 +205,7 @@ export function MarketDetail({
               <Users />
               <div>
                 <b>Bring the voices you trust into the room.</b>
-                <div style={{ fontSize: 13.5 }}>Pro adds Scout, who argues from the subreddits, Substack newsletters and X accounts you follow.</div>
+                <div style={{ fontSize: 13.5 }}>Pro adds Scout, who argues from the subreddits and Substack newsletters you follow.</div>
               </div>
             </div>
             <Link href="/following" className="btn btn-dark">See Following</Link>
@@ -216,8 +216,8 @@ export function MarketDetail({
             <div style={{ fontSize: 14 }}>
               {market.live ? (
                 <>
-                  <b>None of your sources can be read on live markets.</b> Scout reads subreddits and Substack newsletters
-                  here; X accounts only appear on demo markets. Without one, Scout sits out and its weight goes back to the committee.
+                  <b>You aren&apos;t following any sources yet.</b> Add a subreddit or Substack newsletter and Scout will read it
+                  here. Without one, Scout sits out and its weight goes back to the committee.
                 </>
               ) : (
                 <>
@@ -290,7 +290,7 @@ function Message({ m, typing }: { m: DebateMessage; typing: boolean }) {
           <div key={p.text} className="post">
             <div className="src">
               <span className={`ic ${p.sourceId.split(":")[0]}`} style={{ width: 18, height: 18, borderRadius: 5, display: "grid", placeItems: "center", color: "#fff", fontSize: 10 }}>
-                {p.sourceId.startsWith("x:") ? "𝕏" : p.sourceId.startsWith("substack:") ? "S" : "r"}
+                {p.sourceId.startsWith("substack:") ? "S" : "r"}
               </span>
               <b>{p.author}</b> in {p.sourceId.split(":")[1]} · {p.ago} · {p.engagement}
               <span className={`chip ${p.stance === "no" ? "" : "gold"}`} style={{ marginLeft: "auto", fontSize: 9 }}>{p.stance}</span>
