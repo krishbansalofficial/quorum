@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useActionState } from "react";
+import { Suspense, useActionState, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { authenticate } from "@/app/actions/account";
 
@@ -16,6 +16,8 @@ export default function LoginPage() {
 function LoginForm() {
   const [error, action, pending] = useActionState(authenticate, null);
   const next = useSearchParams().get("next") ?? "/following";
+  // Controlled, because React resets uncontrolled fields after every form action: a typo'd password would wipe the email.
+  const [email, setEmail] = useState("");
 
   return (
     <div style={{ paddingTop: 44, maxWidth: 440 }}>
@@ -24,7 +26,7 @@ function LoginForm() {
       <form action={action} className="card pad" style={{ marginTop: 24, display: "grid", gap: 12 }}>
         <input type="hidden" name="next" value={next} />
         <label className="search">
-          <input name="email" type="email" autoComplete="email" placeholder="you@example.com" required aria-label="Email" />
+          <input name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required aria-label="Email" />
         </label>
         <label className="search">
           <input name="password" type="password" autoComplete="current-password" placeholder="Password (8+ characters)" minLength={8} required aria-label="Password" />
