@@ -1,7 +1,9 @@
 import { buildDebate, scriptToEvents } from "@/lib/engine";
 import { recordCall } from "@/lib/calibration";
-import { labelStances, model, withLiveTakes } from "@/lib/llm";
+import { currentUser, getFollows } from "@/lib/auth";
+import { labelStances, model, provider, withLiveTakes } from "@/lib/llm";
 import { loadMarket } from "@/lib/providers";
+import { claimDebate, clientIp } from "@/lib/ratelimit";
 import { redditPosts } from "@/lib/reddit";
 import { substackPosts } from "@/lib/substack";
 import type { FollowedSource, Market } from "@/lib/types";
@@ -17,15 +19,26 @@ async function livePosts(market: Market, follows: FollowedSource[]) {
 }
 
 /**
- * POST /api/debate/:marketId  { follows: FollowedSource[], pro: boolean }
- * Streams the committee debate as Server-Sent Events.
+ * POST /api/debate/:marketId
+ * Streams the committee debate as Server-Sent Events. Pro and follows come from the session,
+ * never the request body, so a caller can neither unlock Scout nor choose which hosts we fetch.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const market = await loadMarket(id);
   if (!market) return new Response("Market not found", { status: 404 });
 
-  const body = (await req.json().catch(() => ({}))) as { follows?: FollowedSource[]; pro?: boolean };
+  const user = await currentUser();
+  if (provider === "anthropic") {
+    // Fails closed: if the limit can't be checked, a public link could spend without bound.
+    const limited = await claimDebate(user ? `user:${user.id}` : `ip:${clientIp(req.headers)}`).catch((err) => {
+      console.error("[ratelimit] check failed (is scripts/db/schema.sql applied?):", err);
+      return "Debates are paused: the rate limit could not be checked.";
+    });
+    if (limited) return new Response(limited, { status: 429 });
+  }
+  const pro = !!user?.pro;
+  const follows: FollowedSource[] = pro ? await getFollows(user!.id).catch(() => []) : [];
   const delay = Number(process.env.MOCK_STREAM_DELAY_MS ?? 18);
   const encoder = new TextEncoder();
 
@@ -33,8 +46,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     async start(controller) {
       const send = (e: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
       try {
-        const follows = body.follows ?? [];
-        const pro = !!body.pro;
         // Live markets have no demo posts, so Scout reads the followed subreddits and newsletters instead.
         const [live, posts] = await Promise.all([
           withLiveTakes(market),

@@ -43,7 +43,9 @@ lib/
   sources.ts               Followed sources + sample posts       (demo markets; live markets use reddit.ts / substack.ts)
   llm.ts                   LLM provider layer (mock | anthropic)
   providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
-  reddit.ts                Real subreddit posts for Scout (cached search RSS with backoff) — self-check: npm run check
+  auth.ts                  Accounts: scrypt passwords, DB sessions, per-user follows and Pro
+  ratelimit.ts             Per-user/IP hourly + site-wide daily debate caps (Postgres)
+  reddit.ts                Real subreddit posts for Scout (OAuth search, RSS fallback; cached with backoff) — self-check: npm run check
   substack.ts              Real newsletter posts for Scout (each newsletter's /feed, matched by keywords)
   calibration.ts           Logs live committee calls, scores them once markets resolve
 components/                UI (MarketDetail = streaming debate room)
@@ -75,7 +77,7 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Live markets from the Polymarket Gamma API and the Kalshi v2 API (top non-sports events)
 - [x] News headlines for Mara; order-book depth for Quinn (live markets)
 - [x] 30-day crowd price history for live markets (Polymarket CLOB, Kalshi candlesticks)
-- [x] Real Reddit posts for Scout on live markets (public search RSS; the JSON API needs OAuth)
+- [x] Real Reddit posts for Scout on live markets (app-only OAuth via REDDIT_CLIENT_ID/SECRET; falls back to public search RSS)
 - [x] Reddit RSS caching, request deduplication, retry backoff and `Retry-After` handling
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
 - [x] Calibration calls stored in Vercel Postgres / Neon
@@ -84,4 +86,5 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Dropped X: no free API, and Reddit + Substack cover Scout's sources
 - [x] Debate ablation on `/calibration`: openings average vs post-debate average vs committee vs crowd vs each agent
 - [x] Forward test: `npm run forward-test` debates live markets resolving this year and logs each call
-- [ ] Accounts + saved follows (currently stored in the browser)
+- [x] Accounts + saved follows (email + password, Postgres sessions); Pro unlocked by a shared `PRO_CODE`
+- [x] Public-demo safety: debate rate limits, login/sign-up/Pro-code rate limits, security headers

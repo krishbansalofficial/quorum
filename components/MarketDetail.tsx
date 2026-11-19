@@ -50,11 +50,9 @@ export function MarketDetail({
     debateRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     try {
       const res = await fetch(`/api/debate/${market.id}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ pro, follows }),
+        method: "POST", // plan and follows come from the session cookie
       });
-      if (!res.ok || !res.body) throw new Error(`Server returned ${res.status}`);
+      if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || `Server returned ${res.status}`);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";

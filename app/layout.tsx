@@ -4,6 +4,7 @@ import "./globals.css";
 import { Pulse } from "@/components/Icons";
 import { PlanProvider } from "@/components/PlanProvider";
 import { Sidebar } from "@/components/Sidebar";
+import { currentUser, getFollows } from "@/lib/auth";
 import { provider } from "@/lib/llm";
 
 export const metadata: Metadata = {
@@ -11,7 +12,9 @@ export const metadata: Metadata = {
   description: "A committee of AI specialists debates prediction markets so you don't have to.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await currentUser();
+  const follows = user?.pro ? await getFollows(user.id).catch(() => []) : [];
   return (
     <html lang="en">
       <head>
@@ -23,7 +26,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
-        <PlanProvider>
+        {/* Keyed by account so logging in or out resets client state. */}
+        <PlanProvider key={user?.email ?? "anon"} user={user && { email: user.email, pro: user.pro }} initialFollows={follows}>
           <div className="shell">
             <Sidebar engine={provider === "anthropic" ? "Claude agents" : "mock engine"} />
             <div className="main">

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useActionState, useState } from "react";
+import { redeemPro } from "@/app/actions/account";
 import { Arrow, Check, Plus, Star, Users, X } from "@/components/Icons";
 import { usePlan } from "@/components/PlanProvider";
 import { MARKETS } from "@/lib/markets";
-import { parseHandle, postsForFollows, SUGGESTED_SOURCES } from "@/lib/sources";
+import { postsForFollows, SUGGESTED_SOURCES } from "@/lib/sources";
 import type { SourcePlatform } from "@/lib/types";
 
 function SourceIcon({ platform }: { platform: SourcePlatform }) {
@@ -15,20 +16,19 @@ function SourceIcon({ platform }: { platform: SourcePlatform }) {
 const PLATFORM_LABEL: Record<SourcePlatform, string> = { reddit: "Reddit community", substack: "Substack newsletter" };
 
 export default function FollowingPage() {
-  const { pro, setPro, follows, addFollow, removeFollow, ready } = usePlan();
+  const { user, pro, follows, addFollow, removeFollow } = usePlan();
   const [input, setInput] = useState("");
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  if (!ready) return null;
+  if (!pro) return <Upsell loggedIn={!!user} />;
 
-  if (!pro) return <Upsell onUpgrade={() => setPro(true)} />;
-
-  const add = (raw: string) => {
-    const s = parseHandle(raw);
-    if (!s) return setErr("Enter a subreddit like r/Economics or a newsletter like natesilver.net.");
-    if (!addFollow(s)) return setErr(`You already follow ${s.handle}.`);
-    setErr("");
-    setInput("");
+  const add = async (raw: string) => {
+    setBusy(true);
+    const error = await addFollow(raw).catch(() => "Couldn't save that. Try again.");
+    setBusy(false);
+    setErr(error ?? "");
+    if (!error) setInput("");
   };
 
   const posts = postsForFollows(follows);
@@ -52,7 +52,7 @@ export default function FollowingPage() {
             <label className="search">
               <input placeholder="r/Economics or natesilver.net" value={input} onChange={(e) => setInput(e.target.value)} />
             </label>
-            <button className="btn btn-dark" type="submit"><Plus size={14} /> Follow</button>
+            <button className="btn btn-dark" type="submit" disabled={busy}><Plus size={14} /> Follow</button>
           </form>
           {err && <div className="err">{err}</div>}
 
@@ -77,7 +77,7 @@ export default function FollowingPage() {
               <div className="eyebrow dim" style={{ marginTop: 22, marginBottom: 10 }}>Suggested</div>
               <div className="suggest">
                 {suggestions.map((s) => (
-                  <button key={s.id} onClick={() => addFollow(s)} title={s.blurb}><Plus size={12} /> {s.handle}</button>
+                  <button key={s.id} onClick={() => add(s.handle)} disabled={busy} title={s.blurb}><Plus size={12} /> {s.handle}</button>
                 ))}
               </div>
             </>
@@ -142,7 +142,8 @@ export default function FollowingPage() {
   );
 }
 
-function Upsell({ onUpgrade }: { onUpgrade: () => void }) {
+function Upsell({ loggedIn }: { loggedIn: boolean }) {
+  const [codeError, redeem, redeeming] = useActionState(redeemPro, null);
   return (
     <div style={{ paddingTop: 44 }}>
       <span className="chip gold" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Star size={12} /> Pro feature</span>
@@ -176,9 +177,19 @@ function Upsell({ onUpgrade }: { onUpgrade: () => void }) {
               <li key={t}><Check size={16} /> {t}</li>
             ))}
           </ul>
-          <button className="btn btn-gold" style={{ marginTop: 20 }} onClick={onUpgrade}>
-            <Users size={15} /> Try Pro (demo)
-          </button>
+          {loggedIn ? (
+            <form action={redeem} className="add-row" style={{ marginTop: 20 }}>
+              <label className="search" style={{ minWidth: 0 }}>
+                <input name="code" placeholder="Pro code" aria-label="Pro code" required />
+              </label>
+              <button className="btn btn-gold" type="submit" disabled={redeeming}><Users size={15} /> Unlock Pro</button>
+            </form>
+          ) : (
+            <Link href="/login?next=/following" className="btn btn-gold" style={{ marginTop: 20 }}>
+              <Users size={15} /> Log in to get Pro
+            </Link>
+          )}
+          {codeError && <div className="err" role="alert">{codeError}</div>}
         </div>
       </div>
     </div>

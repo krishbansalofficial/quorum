@@ -1,60 +1,44 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
+import { follow, unfollow } from "@/app/actions/account";
 import type { FollowedSource } from "@/lib/types";
 
-// Demo-only account state, kept in the browser. A real build would store this
-// per user behind auth + billing.
+// Account state from the server (lib/auth.ts), loaded once in the root layout.
+// Follows are saved to the database; the server re-checks Pro on every change.
+
+export interface Account {
+  email: string;
+  pro: boolean;
+}
 
 interface PlanState {
+  user: Account | null;
   pro: boolean;
-  setPro: (v: boolean) => void;
   follows: FollowedSource[];
-  addFollow: (s: FollowedSource) => boolean;
+  /** Returns an error message, or null when the source was added. */
+  addFollow: (raw: string) => Promise<string | null>;
   removeFollow: (id: string) => void;
-  ready: boolean;
 }
 
 const Ctx = createContext<PlanState | null>(null);
-const KEY = "mc-plan-v1";
 
-export function PlanProvider({ children }: { children: React.ReactNode }) {
-  const [pro, setProState] = useState(false);
-  const [follows, setFollows] = useState<FollowedSource[]>([]);
-  const [ready, setReady] = useState(false);
+export function PlanProvider({ user, initialFollows, children }: { user: Account | null; initialFollows: FollowedSource[]; children: React.ReactNode }) {
+  const [follows, setFollows] = useState(initialFollows);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const s = JSON.parse(raw);
-        setProState(!!s.pro);
-        // Drops X follows saved by older versions; only subreddits and newsletters are supported.
-        setFollows(Array.isArray(s.follows) ? s.follows.filter((f: FollowedSource) => f?.platform === "reddit" || f?.platform === "substack") : []);
-      }
-    } catch {}
-    setReady(true);
+  const addFollow = useCallback(async (raw: string) => {
+    const res = await follow(raw);
+    if (res.source) setFollows((prev) => [...prev, res.source!]);
+    return res.error ?? null;
   }, []);
 
-  useEffect(() => {
-    if (!ready) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ pro, follows }));
-    } catch {}
-  }, [pro, follows, ready]);
-
-  const addFollow = useCallback(
-    (s: FollowedSource) => {
-      if (follows.some((f) => f.id.toLowerCase() === s.id.toLowerCase())) return false;
-      setFollows((prev) => [...prev, s]);
-      return true;
-    },
-    [follows],
-  );
-  const removeFollow = useCallback((id: string) => setFollows((prev) => prev.filter((f) => f.id !== id)), []);
+  const removeFollow = useCallback((id: string) => {
+    setFollows((prev) => prev.filter((f) => f.id !== id));
+    unfollow(id).catch((err) => console.error("[follows] unfollow failed:", err));
+  }, []);
 
   return (
-    <Ctx.Provider value={{ pro, setPro: setProState, follows, addFollow, removeFollow, ready }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ user, pro: !!user?.pro, follows, addFollow, removeFollow }}>{children}</Ctx.Provider>
   );
 }
 

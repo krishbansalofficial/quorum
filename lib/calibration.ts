@@ -47,11 +47,12 @@ export async function recordCall(m: Market, consensus: ConsensusResult, model: s
       { opening: t.prob, revised: revised.get(id as AgentId) ?? null, headline: t.headline, body: t.body, evidence: t.evidence, challenge: t.challenge },
     ]),
   );
-  // Scout's number depends on the viewer's followed sources, so only the number is kept.
+  // Scout's number depends on the viewer's followed sources, so only the number is kept,
+  // and the committee is logged without Scout so every viewer's call is the same forecast.
   if (revised.has("scout")) agents.scout = { revised: revised.get("scout")! };
   await database()`
     INSERT INTO calibration_calls (market_id, platform, question, called_at, committee, crowd, model, confidence, agents)
-    VALUES (${m.id}, ${m.platform}, ${m.question}, ${new Date().toISOString()}, ${consensus.prob}, ${m.marketProb},
+    VALUES (${m.id}, ${m.platform}, ${m.question}, ${new Date().toISOString()}, ${consensus.withoutSourcesProb ?? consensus.prob}, ${m.marketProb},
             ${model}, ${consensus.confidence}, ${JSON.stringify(agents)}::jsonb)
   `;
 }
@@ -76,8 +77,18 @@ async function readCalls(): Promise<Call[]> {
 export const brier = (pairs: { p: number; o: 0 | 1 }[]) =>
   pairs.length ? pairs.reduce((s, { p, o }) => s + (p - o) ** 2, 0) / pairs.length : null;
 
+/**
+ * Keeps each market's earliest call. A market debated five times would otherwise count five times,
+ * and later calls have seen more of the answer. Expects calls sorted oldest first.
+ */
+export function firstCallPerMarket(calls: Call[]): Call[] {
+  const seen = new Set<string>();
+  return calls.filter((c) => !seen.has(c.id) && seen.add(c.id));
+}
+
 export async function calibrationReport(): Promise<CalibrationReport> {
-  const calls = await readCalls();
+  const all = await readCalls();
+  const calls = firstCallPerMarket(all);
   const ids = [...new Set(calls.map((c) => c.id))];
   const outcomes = new Map(await Promise.all(ids.map(async (id) => [id, await resolution(id)] as const)));
   const resolved: ScoredCall[] = [];
@@ -88,7 +99,7 @@ export async function calibrationReport(): Promise<CalibrationReport> {
     else pending.push(c);
   }
   return {
-    calls: calls.length,
+    calls: all.length,
     resolved,
     pending,
     committeeBrier: brier(resolved.map((c) => ({ p: c.committee, o: c.outcome }))),
@@ -113,3 +124,4 @@ export function ablation(resolved: ScoredCall[]): CalibrationReport["ablation"] 
     perAgent: Object.fromEntries(CORE.map((id) => [id, score((c) => c.agents![id].opening!)])),
   };
 }
+

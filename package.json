@@ -11,6 +11,8 @@
     "check:llm": "node --experimental-strip-types --no-warnings scripts/check-llm.mjs",
     "check": "node --experimental-strip-types --no-warnings scripts/check-reddit.mjs",
     "check:stances": "node --experimental-test-module-mocks --no-warnings scripts/check-stances.mjs",
+    "check:auth": "node --experimental-test-module-mocks --no-warnings scripts/check-auth.mjs",
+    "check:calibration": "node --experimental-test-module-mocks --no-warnings scripts/check-calibration.mjs",
     "check:substack": "node --experimental-test-module-mocks --no-warnings scripts/check-substack.mjs",
     "forward-test": "node --no-warnings scripts/forward-test.mjs"
   },

@@ -56,6 +56,16 @@ mock.module(new URL("lib/calibration.ts", root).href, {
   namedExports: { recordCall: async (...args) => void recorded.push(args) },
 });
 
+// The route reads the plan and follows from the session; fake it. `sessionPro` is set per debate.
+let sessionPro = false;
+mock.module(new URL("lib/auth.ts", root).href, {
+  namedExports: {
+    currentUser: async () => ({ id: 1, email: "t@example.com", pro: sessionPro }),
+    getFollows: async () => [{ id: "reddit:r/economics", platform: "reddit", handle: "r/Economics" }],
+  },
+});
+mock.module(new URL("lib/ratelimit.ts", root).href, { namedExports: { claimDebate: async () => null, clientIp: () => "test" } });
+
 const { labelStances: withStances } = await import("../lib/llm.ts");
 const { buildDebate } = await import("../lib/engine.ts");
 const { POST } = await import("../app/api/debate/[id]/route.ts");
@@ -163,7 +173,10 @@ async function runRoute(stances, { pro = true } = {}) {
     }
     return '{"headline": "Close call", "body": "Could go either way.", "prob": 0.5, "evidence": ["a", "b", "c"]}';
   });
-  const req = new Request("http://test/api/debate/pm-test", { method: "POST", body: JSON.stringify({ pro, follows: [{ id: "reddit:r/Economics", platform: "reddit", handle: "r/Economics" }] }) });
+  sessionPro = pro;
+  // The body claims Pro and an internal host on purpose: the route must ignore both and trust only the session.
+  const forged = { pro: true, follows: [{ id: "substack:169.254.169.254", platform: "substack", handle: "169.254.169.254" }] };
+  const req = new Request("http://test/api/debate/pm-test", { method: "POST", body: JSON.stringify(forged) });
   const res = await POST(req, { params: Promise.resolve({ id: "pm-test" }) });
   const events = (await res.text()).split("\n\n").filter(Boolean).map((l) => JSON.parse(l.replace(/^data: /, "")));
   return { events, stanceCalls: calls.filter((c) => isStanceCall(c.body)).length };

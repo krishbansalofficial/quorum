@@ -9,3 +9,19 @@ next-env.d.ts
 .playwright-mcp
 .claude/settings.local.json
 data
+
+# Env and deploy state
+.env*.local
+.env.production
+.vercel
+
+# Logs, caches, OS files
+*.log
+npm-debug.log*
+coverage
+Thumbs.db
+
+# Course progress reports (kept locally, not part of the app)
+Progress*.pdf
+Progress*.pptx
+*.pptx

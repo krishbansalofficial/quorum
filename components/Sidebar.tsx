@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bars, Book, Compass, Users } from "./Icons";
 import { usePlan } from "./PlanProvider";
+import { logOut } from "@/app/actions/account";
 
 export function Sidebar({ engine }: { engine: string }) {
   const path = usePathname();
-  const { pro, setPro, follows } = usePlan();
+  const { user, pro, follows } = usePlan();
   const is = (p: string) => (p === "/" ? path === "/" || path.startsWith("/markets") : path.startsWith(p));
 
   return (
@@ -32,12 +33,16 @@ export function Sidebar({ engine }: { engine: string }) {
 
       <div className="side-foot">
         <div className="plan-box">
-          <div className="k">DEMO PLAN</div>
-          <p>{pro ? "Pro: your followed sources join every debate." : "Free: the four-specialist committee."}</p>
-          <div className="toggle">
-            <button className={!pro ? "on" : ""} onClick={() => setPro(false)}>Free</button>
-            <button className={pro ? "on" : ""} onClick={() => setPro(true)}>Pro</button>
-          </div>
+          <div className="k">{user ? (pro ? "PRO PLAN" : "FREE PLAN") : "NOT LOGGED IN"}</div>
+          <p>{pro ? "Your followed sources join every debate." : user ? "The four-specialist committee." : "Log in to follow sources and unlock Pro."}</p>
+          {user ? (
+            <form action={logOut} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5 }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }} title={user.email}>{user.email}</span>
+              <button className="link-u" type="submit" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", color: "inherit" }}>Log out</button>
+            </form>
+          ) : (
+            <Link href="/login" className="btn btn-dark" style={{ width: "100%", justifyContent: "center" }}>Log in</Link>
+          )}
         </div>
         <div className="status"><span className="dot green" /> Analysis desk online · {engine}</div>
       </div>

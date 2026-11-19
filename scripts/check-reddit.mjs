@@ -1,7 +1,7 @@
 // Self-check for the Reddit feed parser. Run: node scripts/check-reddit.mjs
 // Node strips the TypeScript types itself (Node 22.18+), and lib/reddit.ts has only type imports.
 import assert from "node:assert/strict";
-import { parseFeed, retryAfterMs, searchTerms } from "../lib/reddit.ts";
+import { parseFeed, parseListing, retryAfterMs, searchTerms } from "../lib/reddit.ts";
 
 assert.equal(searchTerms("Will the U.S. invade Iran before 2027?"), "invade iran");
 assert.equal(searchTerms("Will the Fed cut rates in December?"), "fed cut rates");
@@ -28,5 +28,18 @@ assert.equal(a.ago, "3h");
 assert.equal(a.stance, "neutral");
 assert.deepEqual(a.marketIds, ["pm-1"]);
 assert.equal(b.text, "Just a link"); // a link post has no body, so only the title is kept
+
+const listing = JSON.stringify({ data: { children: [
+  { data: { title: "Fed cut odds", selftext: "CPI  came in\n soft.", author: "rate_watcher", created_utc: Date.now() / 1000 - 5 * 3600 } },
+  { data: { title: "Link only", selftext: "", author: "linker", created_utc: 0 } },
+] } });
+const [c, d] = parseListing(listing, "reddit:r/Economics", "pm-2");
+assert.equal(c.author, "u/rate_watcher");
+assert.equal(c.text, "Fed cut odds — CPI came in soft.");
+assert.equal(c.ago, "5h");
+assert.equal(c.stance, "neutral");
+assert.equal(d.text, "Link only");
+assert.equal(d.ago, "recently");
+assert.deepEqual(parseListing("{}", "x", "y"), []);
 
 console.log("reddit parser: all checks passed");

@@ -20,3 +20,38 @@ CREATE INDEX IF NOT EXISTS calibration_calls_market_id_idx
 
 CREATE INDEX IF NOT EXISTS calibration_calls_called_at_idx
   ON calibration_calls (called_at);
+
+-- Accounts (lib/auth.ts). Pro is granted by redeeming PRO_CODE, or by hand:
+--   UPDATE users SET pro = true WHERE email = 'someone@example.com';
+CREATE TABLE IF NOT EXISTS users (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  pro BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS follows (
+  user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  source_id TEXT NOT NULL,
+  platform TEXT NOT NULL CHECK (platform IN ('reddit', 'substack')),
+  handle TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, source_id)
+);
+
+-- Rate-limit events (lib/ratelimit.ts): debates, login/signup attempts, Pro code guesses.
+CREATE TABLE IF NOT EXISTS rate_events (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kind TEXT NOT NULL,
+  client TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rate_events_lookup_idx ON rate_events (kind, client, at);
+CREATE INDEX IF NOT EXISTS rate_events_at_idx ON rate_events (kind, at);

@@ -25,7 +25,7 @@ export default async function CalibrationPage() {
       <p className="lede">
         Every committee call on a live market is logged next to the crowd&apos;s price at that moment. When the market
         resolves, both are scored with the Brier score: the average squared gap between the forecast and what happened.
-        Lower is better; always guessing 50% scores 0.250.
+        Lower is better; always guessing 50% scores 0.250. Each market is scored once, on its first call.
       </p>
 
       <div className="stats" style={{ marginTop: 30 }}>
