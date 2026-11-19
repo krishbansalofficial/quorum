@@ -14,7 +14,7 @@
     "check:auth": "node --experimental-test-module-mocks --no-warnings scripts/check-auth.mjs",
     "check:calibration": "node --experimental-test-module-mocks --no-warnings scripts/check-calibration.mjs",
     "check:substack": "node --experimental-test-module-mocks --no-warnings scripts/check-substack.mjs",
-    "forward-test": "node --no-warnings scripts/forward-test.mjs"
+    "forward-test": "node --experimental-test-module-mocks --no-warnings scripts/forward-test.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",

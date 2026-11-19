@@ -85,7 +85,7 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Stance detection for real Reddit and Substack posts (one Claude call labels them yes / no / neutral and drops off-topic ones)
 - [x] Dropped X: no free API, and Reddit + Substack cover Scout's sources
 - [x] Debate ablation on `/calibration`: openings average vs post-debate average vs committee vs crowd vs each agent
-- [x] Forward test: `npm run forward-test` debates live markets resolving this year and logs each call
+- [x] Forward test: `npm run forward-test` debates live markets resolving this year and logs each call (`--by YYYY-MM-DD` for a nearer cutoff; one market per event)
 - [x] Accounts + saved follows (email + password, Postgres sessions); Pro unlocked by a shared `PRO_CODE`
 - [x] Public-demo safety: debate rate limits, login/sign-up/Pro-code rate limits, security headers
 - [x] Consensus weights learned from resolved markets (shrunk toward the starting weights)

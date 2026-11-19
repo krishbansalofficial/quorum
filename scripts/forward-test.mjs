@@ -5,8 +5,10 @@
 //   npm run forward-test                 list candidate markets (free)
 //   npm run forward-test -- --run        debate them and log each call (~$0.004 per market on Haiku)
 //   npm run forward-test -- --run --limit 10
+//   npm run forward-test -- --by 2026-11-20      only markets closing by the end of that day (UTC)
 import { registerHooks } from "node:module";
 import { createRequire } from "node:module";
+import { mock } from "node:test";
 
 const root = new URL("../", import.meta.url);
 registerHooks({
@@ -29,11 +31,26 @@ const run = args.includes("--run");
 const limit = Number(args[args.indexOf("--limit") + 1]) || 20;
 
 const now = new Date();
-const yearEnd = new Date(Date.UTC(now.getUTCFullYear(), 11, 31, 23, 59, 59));
+const by = args.includes("--by") ? args[args.indexOf("--by") + 1] : null;
+if (by && !/^\d{4}-\d{2}-\d{2}$/.test(by)) throw new Error("--by takes a date like 2026-11-20");
+const yearEnd = by ? new Date(`${by}T23:59:59Z`) : new Date(Date.UTC(now.getUTCFullYear(), 11, 31, 23, 59, 59));
 // ponytail: keyword filter for sports and near-certain prices. Near-0/1 markets score well for everyone
 // and hide differences between methods. Upgrade: use each platform's category tags.
-const SPORTS = /\b(vs\.?|o\/u|spread|nfl|nba|mlb|nhl|ncaa|premier league|uefa|ufc|grand prix)\b/i;
+const SPORTS = /\b(vs\.?|o\/u|spread|nfl|nba|mlb|nhl|ncaa|premier league|uefa|ufc|grand prix|exact score|win on \d{4}-\d{2}-\d{2})\b/i;
 const usable = (q, p) => !SPORTS.test(q) && p >= 0.05 && p <= 0.95;
+
+/**
+ * One market per event: strike ladders ("BTC above $60k / $61k / ...") settle together on one price,
+ * so ten of them are one data point, not ten. Keeps the market priced closest to 50%.
+ */
+function onePerEvent(rows, event, price) {
+  const best = new Map();
+  for (const r of rows) {
+    const cur = best.get(event(r));
+    if (!cur || Math.abs(price(r) - 0.5) < Math.abs(price(cur) - 0.5)) best.set(event(r), r);
+  }
+  return [...best.values()];
+}
 
 async function json(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
@@ -43,19 +60,20 @@ async function json(url) {
 
 async function polymarketIds() {
   const url = `https://gamma-api.polymarket.com/markets?active=true&closed=false&end_date_min=${now.toISOString()}&end_date_max=${yearEnd.toISOString()}&order=volumeNum&ascending=false&limit=100`;
-  const rows = await json(url);
-  return rows
-    .filter((g) => usable(g.question, Number(JSON.parse(g.outcomePrices ?? "[]")[0])))
-    .map((g) => `pm-${g.id}`);
+  const price = (g) => Number(JSON.parse(g.outcomePrices ?? "[]")[0]);
+  const rows = (await json(url)).filter((g) => usable(g.question, price(g)));
+  return onePerEvent(rows, (g) => g.events?.[0]?.id ?? g.id, price).map((g) => `pm-${g.id}`);
 }
 
 async function kalshiIds() {
   const ts = (d) => Math.floor(d.getTime() / 1000);
-  const url = `https://api.elections.kalshi.com/trade-api/v2/markets?status=open&min_close_ts=${ts(now)}&max_close_ts=${ts(yearEnd)}&limit=1000`;
+  const url = `https://api.elections.kalshi.com/trade-api/v2/markets?status=open&min_close_ts=${ts(now)}&max_close_ts=${ts(yearEnd)}&mve_filter=exclude&limit=1000`; // without the filter, parlays fill the page
   const { markets } = await json(url);
-  return markets
+  const price = (m) => Number(m.last_price_dollars);
+  const rows = markets
     .filter((m) => m.market_type === "binary" && !m.ticker.startsWith("KXMVE")) // KXMVE = sports parlays
-    .filter((m) => usable(m.title, Number(m.last_price_dollars)))
+    .filter((m) => usable(m.title, price(m)));
+  return onePerEvent(rows, (m) => m.event_ticker, price)
     .sort((a, b) => Number(b.volume_fp) - Number(a.volume_fp))
     .map((m) => `ks-${m.ticker}`);
 }
@@ -84,6 +102,9 @@ const { neon } = require("@neondatabase/serverless");
 const [{ t }] = await neon(process.env.DATABASE_URL)`SELECT to_regclass('public.calibration_calls') AS t`;
 if (!t) throw new Error("Table calibration_calls is missing: run scripts/db/schema.sql first, or the debates would be paid for and lost");
 
+// The route reads the login session and the public rate limit; neither applies to this script.
+mock.module(new URL("lib/auth.ts", root).href, { namedExports: { currentUser: async () => null, getFollows: async () => [] } });
+mock.module(new URL("lib/ratelimit.ts", root).href, { namedExports: { claimDebate: async () => null, clientIp: () => "script" } });
 const { POST } = await import(new URL("app/api/debate/[id]/route.ts", root).href);
 let ok = 0;
 for (const m of markets) {
