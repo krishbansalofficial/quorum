@@ -53,7 +53,7 @@ mock.module(new URL("lib/reddit.ts", root).href, {
 mock.module(new URL("lib/substack.ts", root).href, { namedExports: { substackPosts: async () => [] } });
 let recorded = [];
 mock.module(new URL("lib/calibration.ts", root).href, {
-  namedExports: { recordCall: async (...args) => void recorded.push(args) },
+  namedExports: { recordCall: async (...args) => void recorded.push(args), currentWeights: async () => ({ quinn: 0.3, mara: 0.25, atlas: 0.25, rhea: 0.2 }) },
 });
 
 // The route reads the plan and follows from the session; fake it. `sessionPro` is set per debate.

@@ -31,7 +31,8 @@ const outcomes = { a: 1, b: 0 };
 mock.module(new URL("lib/providers.ts", root).href, { namedExports: { resolution: async (id) => outcomes[id] ?? null } });
 
 process.env.DATABASE_URL = "postgres://fake";
-const { calibrationReport, firstCallPerMarket, recordCall } = await import("../lib/calibration.ts");
+const { calibrationReport, firstCallPerMarket, recordCall, learnWeights, PRIOR_STRENGTH } = await import("../lib/calibration.ts");
+const { buildDebate } = await import("../lib/engine.ts");
 
 const call = (id, at, committee) => ({ id, platform: "Polymarket", question: id, called_at: at, at, committee, crowd: 0.5, agents: null });
 
@@ -55,5 +56,68 @@ await recordCall(market, { prob: 0.7, withoutSourcesProb: 0.6, confidence: 0.8, 
 await recordCall(market, { prob: 0.7, confidence: 0.8, weights: [] }, "m");
 assert.equal(inserted[0][4], 0.6);
 assert.equal(inserted[1][4], 0.7);
+
+// ---------- Learned weights ----------
+const close = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
+const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+const PRIOR = { quinn: 0.3, mara: 0.25, atlas: 0.25, rhea: 0.2 };
+// A resolved call where each agent said `p[id]` (revised) and the market resolved `o`.
+const scored = (o, p, i = 0) => ({ id: `m${i}`, outcome: o, committee: 0.5, crowd: 0.5,
+  agents: Object.fromEntries(Object.entries(p).map(([id, v]) => [id, { opening: 0.5, revised: v }])) });
+
+// No resolved calls: the priors, untouched.
+let w = learnWeights([]);
+assert.equal(w.n, 0);
+assert.equal(w.fromRecord, null);
+assert.deepEqual(w.used, PRIOR);
+
+// The report carries them.
+assert.deepEqual(r.weights.used, PRIOR, "report with no agent data uses priors");
+
+// Quinn is always right-ish, Rhea always wrong-ish: Quinn gains weight, Rhea loses it.
+const good = (o) => (o ? 0.9 : 0.1), bad = (o) => (o ? 0.3 : 0.7);
+const history = Array.from({ length: 10 }, (_, i) => {
+  const o = i % 2;
+  return scored(o, { quinn: good(o), mara: 0.5, atlas: 0.5, rhea: bad(o) }, i);
+});
+w = learnWeights(history);
+assert.equal(w.n, 10);
+assert.ok(close(sum(w.used), 1) && close(sum(w.fromRecord), 1), "weights sum to 1");
+assert.ok(w.fromRecord.quinn > w.fromRecord.mara && w.fromRecord.mara > w.fromRecord.rhea, "better Brier, more weight");
+// Brier: quinn 0.01, mara 0.25, rhea 0.49 → inverse-Brier ratio quinn:mara = 25:1.
+assert.ok(close(w.fromRecord.quinn / w.fromRecord.mara, 25, 1e-6));
+// Shrinkage: 10 results against a prior worth 20 → one third of the way from prior to record.
+for (const id of Object.keys(PRIOR)) {
+  assert.ok(close(w.used[id], PRIOR[id] + (w.fromRecord[id] - PRIOR[id]) * (10 / (10 + PRIOR_STRENGTH))), id);
+  const [lo, hi] = [Math.min(PRIOR[id], w.fromRecord[id]), Math.max(PRIOR[id], w.fromRecord[id])];
+  assert.ok(w.used[id] >= lo - 1e-12 && w.used[id] <= hi + 1e-12, `${id} lies between prior and record`);
+}
+
+// Lots of evidence: the record dominates.
+w = learnWeights(Array.from({ length: 2000 }, (_, i) => history[i % 10]));
+assert.ok(Math.abs(w.used.quinn - w.fromRecord.quinn) < 0.01);
+
+// A perfect agent (Brier 0) is floored, not infinite; no NaN anywhere.
+w = learnWeights([scored(1, { quinn: 1, mara: 0.5, atlas: 0.5, rhea: 0.5 })]);
+assert.ok(Object.values(w.used).every(Number.isFinite));
+assert.ok(close(w.fromRecord.quinn / w.fromRecord.mara, 25, 1e-6), "Brier floored at 0.01 (0.25/0.01 = 25)");
+
+// Calls missing an agent's number, or with no agent data (early rows), are skipped.
+w = learnWeights([{ ...scored(1, { quinn: 0.9, mara: 0.5, atlas: 0.5 }) }, { id: "x", outcome: 1, committee: 0.5, crowd: 0.5 }]);
+assert.equal(w.n, 0);
+assert.deepEqual(w.used, PRIOR);
+// Revised missing falls back to the opening number.
+w = learnWeights([{ id: "y", outcome: 1, committee: 0.5, crowd: 0.5, agents: { quinn: { opening: 0.9, revised: null }, mara: { opening: 0.5 }, atlas: { opening: 0.5 }, rhea: { opening: 0.5 } } }]);
+assert.equal(w.n, 1);
+
+// ---------- The engine uses them ----------
+const take = (prob, to) => ({ prob, headline: "h", body: "b", evidence: [], challenge: { to, text: "t" } });
+const mkt = { id: "live-1", platform: "Polymarket", question: "q", marketProb: 0.5, summary: "s",
+  takes: { quinn: take(0.9, "rhea"), mara: take(0.5, "quinn"), atlas: take(0.5, "quinn"), rhea: take(0.1, "quinn") } };
+const base = buildDebate(mkt).consensus;
+const tilted = buildDebate(mkt, { weights: { quinn: 0.7, mara: 0.1, atlas: 0.1, rhea: 0.1 } }).consensus;
+assert.ok(tilted.prob > base.prob, `more weight on the bullish agent raises the call (${base.prob} -> ${tilted.prob})`);
+assert.ok(close(sum(Object.fromEntries(tilted.weights.map((x) => [x.agent, x.weight]))), 1));
+assert.deepEqual(buildDebate(mkt, { weights: PRIOR }).consensus, base, "prior weights reproduce the default exactly");
 
 console.log("calibration: all checks passed");

@@ -1,5 +1,5 @@
 import { buildDebate, scriptToEvents } from "@/lib/engine";
-import { recordCall } from "@/lib/calibration";
+import { currentWeights, recordCall } from "@/lib/calibration";
 import { currentUser, getFollows } from "@/lib/auth";
 import { labelStances, model, provider, withLiveTakes } from "@/lib/llm";
 import { loadMarket } from "@/lib/providers";
@@ -47,11 +47,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const send = (e: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
       try {
         // Live markets have no demo posts, so Scout reads the followed subreddits and newsletters instead.
-        const [live, posts] = await Promise.all([
+        // Learned weights apply to live markets only: they're learned from live calls, and demo cards show the priors.
+        const [live, posts, weights] = await Promise.all([
           withLiveTakes(market),
           market.live && pro ? livePosts(market, follows) : Promise.resolve(undefined),
+          market.live ? currentWeights() : Promise.resolve(undefined),
         ]);
-        const script = buildDebate(live, { follows, pro, posts });
+        const script = buildDebate(live, { follows, pro, posts, weights });
         // Calibration logging is a side effect: a missing or down database must not sink a paid debate.
         if (market.live) await recordCall(live, script.consensus, model).catch((err) => console.error("[calibration] call not recorded:", err));
         for (const event of scriptToEvents(script)) {

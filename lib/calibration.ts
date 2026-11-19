@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { AGENTS } from "./agents";
 import { resolution } from "./providers";
 import type { AgentId, ConsensusResult, Market } from "./types";
 
@@ -28,6 +29,18 @@ export interface CalibrationReport {
   crowdBrier: number | null;
   /** Debate ablation on resolved calls that logged agents: does arguing beat averaging the openings? */
   ablation: { calls: number; openingMean: number | null; revisedMean: number | null; committee: number | null; crowd: number | null; perAgent: Record<string, number | null> };
+  /** Consensus weights learned from resolved calls, next to the hand-set priors in lib/agents.ts. */
+  weights: LearnedWeights;
+}
+
+export interface LearnedWeights {
+  /** Resolved calls with all four agents' numbers: how much evidence the learned weights rest on. */
+  n: number;
+  prior: Record<string, number>;
+  /** What the record alone says (inverse Brier, normalised). Null with no resolved calls. */
+  fromRecord: Record<string, number> | null;
+  /** The weights debates use: the priors blended toward the record as resolved calls accumulate. */
+  used: Record<string, number>;
 }
 
 function database(): NonNullable<typeof sql> {
@@ -105,6 +118,7 @@ export async function calibrationReport(): Promise<CalibrationReport> {
     committeeBrier: brier(resolved.map((c) => ({ p: c.committee, o: c.outcome }))),
     crowdBrier: brier(resolved.map((c) => ({ p: c.crowd, o: c.outcome }))),
     ablation: ablation(resolved),
+    weights: learnWeights(resolved),
   };
 }
 
@@ -125,3 +139,45 @@ export function ablation(resolved: ScoredCall[]): CalibrationReport["ablation"] 
   };
 }
 
+/**
+ * How many resolved markets the hand-set priors count as. With few results the weights stay near the
+ * priors; at PRIOR_STRENGTH resolved calls the record and the priors count equally.
+ */
+export const PRIOR_STRENGTH = 20;
+
+/**
+ * Learns consensus weights from each agent's track record: weight ∝ 1 / Brier (an agent half as wrong
+ * gets twice the say), shrunk toward the priors by PRIOR_STRENGTH. Weights sum to 1 over the core agents.
+ * Scout is left out: its number depends on each viewer's sources, so it has no shared record.
+ */
+export function learnWeights(resolved: ScoredCall[]): LearnedWeights {
+  const prior = Object.fromEntries(CORE.map((id) => [id, AGENTS[id as AgentId].weight]));
+  const final = (c: ScoredCall, id: string) => c.agents?.[id]?.revised ?? c.agents?.[id]?.opening;
+  const rows = resolved.filter((c) => CORE.every((id) => Number.isFinite(final(c, id))));
+  const n = rows.length;
+  if (!n) return { n, prior, fromRecord: null, used: prior };
+  // Floor at 0.01 so one lucky streak can't take all the weight.
+  const skill = CORE.map((id) => 1 / Math.max(brier(rows.map((c) => ({ p: final(c, id)!, o: c.outcome })))!, 0.01));
+  const total = skill.reduce((a, b) => a + b, 0);
+  const fromRecord = Object.fromEntries(CORE.map((id, i) => [id, skill[i] / total]));
+  const used = Object.fromEntries(CORE.map((id) => [id, (PRIOR_STRENGTH * prior[id] + n * fromRecord[id]) / (PRIOR_STRENGTH + n)]));
+  return { n, prior, fromRecord, used };
+}
+
+let cached: { at: number; weights: Promise<Record<string, number>> } | null = null;
+
+/** The learned weights for debates, recomputed at most hourly. Falls back to the priors if anything fails. */
+export function currentWeights(): Promise<Record<string, number>> {
+  if (!sql) return Promise.resolve(Object.fromEntries(CORE.map((id) => [id, AGENTS[id as AgentId].weight])));
+  if (!cached || Date.now() - cached.at > 3600e3) {
+    const weights = calibrationReport()
+      .then((r) => r.weights.used)
+      .catch((err) => {
+        console.error("[calibration] learning weights failed, using priors:", err);
+        cached = null;
+        return Object.fromEntries(CORE.map((id) => [id, AGENTS[id as AgentId].weight]));
+      });
+    cached = { at: Date.now(), weights };
+  }
+  return cached.weights;
+}

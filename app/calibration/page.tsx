@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { calibrationReport } from "@/lib/calibration";
+import { AGENTS } from "@/lib/agents";
+import { calibrationReport, PRIOR_STRENGTH } from "@/lib/calibration";
+import type { AgentId } from "@/lib/types";
 
 export const dynamic = "force-dynamic"; // the call log changes after every live debate
 
@@ -55,6 +57,28 @@ export default async function CalibrationPage() {
         </div>
       )}
       {r.ablation.calls > 0 && <p className="muted" style={{ fontSize: 12.5 }}>{r.ablation.calls} resolved call{r.ablation.calls === 1 ? "" : "s"} with per-agent numbers.</p>}
+
+      <h2 style={{ fontSize: 26, marginTop: 36 }}>Who gets the most say</h2>
+      <p className="muted" style={{ marginTop: 6 }}>
+        Live debates weight each specialist by their track record: the more accurate they&apos;ve been on resolved markets,
+        the more their number counts. The starting weights count as {PRIOR_STRENGTH} resolved markets, so a few lucky
+        calls can&apos;t swing them.
+      </p>
+      <div className="stats" style={{ marginTop: 14 }}>
+        {Object.entries(r.weights.used).map(([id, w]) => (
+          <div key={id} className="stat">
+            <div className="k">{AGENTS[id as AgentId].name}</div>
+            <div className="v">{pct(w)}</div>
+            <div className="muted" style={{ fontSize: 12 }}>
+              started at {pct(r.weights.prior[id])}
+              {r.weights.fromRecord && <> · record alone says {pct(r.weights.fromRecord[id])}</>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="muted" style={{ fontSize: 12.5 }}>
+        {r.weights.n === 0 ? "No resolved call has per-agent numbers yet, so these are the starting weights." : `Learned from ${r.weights.n} resolved call${r.weights.n === 1 ? "" : "s"}.`}
+      </p>
 
       <h2 style={{ fontSize: 26, marginTop: 36 }}>Resolved</h2>
       <div className="src-list" style={{ marginTop: 14 }}>

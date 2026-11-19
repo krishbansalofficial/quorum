@@ -51,10 +51,10 @@ lib/
 components/                UI (MarketDetail = streaming debate room)
 ```
 
-**Consensus math: TBD**
-Current elementary framework:
+**Consensus math**
 - Final call = Σ wᵢ·pᵢ over each agent's revised probability.
-- Weights: Quant 30, News 25, Domain 25, Risk 20, Scout 15. They are renormalised over the agents taking part.
+- Starting weights: Quant 30, News 25, Domain 25, Risk 20, Scout 15. They are renormalised over the agents taking part.
+- On live markets the four core weights are learned from the track record (`learnWeights` in `lib/calibration.ts`): each agent's weight ∝ 1 / its Brier score on resolved markets, blended with the starting weights as if those were worth 20 resolved markets. With no resolved markets the weights are exactly the starting ones. Scout keeps 15%: its number depends on each viewer's sources, so it has no shared record. `/calibration` shows the current weights.
 - In round 3, a challenged agent moves 40% of the way toward the group mean (30% when Scout is the challenger).
 - Confidence = 0.95 − 3.2·σ, clamped to [45%, 93%], so the call is less confident when the agents disagree.
 
@@ -88,3 +88,4 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Forward test: `npm run forward-test` debates live markets resolving this year and logs each call
 - [x] Accounts + saved follows (email + password, Postgres sessions); Pro unlocked by a shared `PRO_CODE`
 - [x] Public-demo safety: debate rate limits, login/sign-up/Pro-code rate limits, security headers
+- [x] Consensus weights learned from resolved markets (shrunk toward the starting weights)

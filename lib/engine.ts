@@ -32,6 +32,8 @@ export interface DebateOptions {
   pro?: boolean;
   /** Posts already fetched for this market (live Reddit). Defaults to the demo dataset. */
   posts?: SourcePost[];
+  /** Core-agent weights learned from the track record (lib/calibration.ts). Defaults to the priors in lib/agents.ts. */
+  weights?: Partial<Record<AgentId, number>>;
 }
 
 export interface DebateScript {
@@ -162,7 +164,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
     return { id: `r3-${id}`, agent: id, round: 3, kind: "revision", text, prob: after, previousProb: before };
   });
 
-  const consensus = aggregate(market, revised, scoutActive ? { ...revised, scout: undefined } : undefined);
+  const consensus = aggregate(market, revised, scoutActive ? { ...revised, scout: undefined } : undefined, opts.weights);
 
   return {
     rounds: [
@@ -174,10 +176,11 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
   };
 }
 
-function weighted(probs: Partial<Record<AgentId, number>>) {
+function weighted(probs: Partial<Record<AgentId, number>>, learned: Partial<Record<AgentId, number>> = {}) {
   const ids = (Object.keys(probs) as AgentId[]).filter((a) => probs[a] !== undefined);
-  const total = ids.reduce((s, a) => s + AGENTS[a].weight, 0);
-  const weights = ids.map((a) => ({ agent: a, weight: AGENTS[a].weight / total, prob: probs[a]! }));
+  const w = (a: AgentId) => learned[a] ?? AGENTS[a].weight;
+  const total = ids.reduce((s, a) => s + w(a), 0);
+  const weights = ids.map((a) => ({ agent: a, weight: w(a) / total, prob: probs[a]! }));
   const prob = weights.reduce((s, w) => s + w.weight * w.prob, 0);
   return { prob, weights };
 }
@@ -186,8 +189,9 @@ function aggregate(
   market: Market,
   probs: Partial<Record<AgentId, number>>,
   withoutSources?: Partial<Record<AgentId, number>>,
+  learned?: Partial<Record<AgentId, number>>,
 ): ConsensusResult {
-  const { prob, weights } = weighted(probs);
+  const { prob, weights } = weighted(probs, learned);
   const ps = weights.map((w) => w.prob);
   const m = ps.reduce((s, p) => s + p, 0) / ps.length;
   const sd = Math.sqrt(ps.reduce((s, p) => s + (p - m) ** 2, 0) / ps.length);
@@ -202,7 +206,7 @@ function aggregate(
     summary: market.summary,
   };
   if (withoutSources) {
-    const base = weighted(withoutSources).prob;
+    const base = weighted(withoutSources, learned).prob;
     result.withoutSourcesProb = round2(base);
     const diff = Math.round((prob - base) * 100);
     if (diff !== 0) {
