@@ -4,7 +4,8 @@ import { currentUser, getFollows } from "@/lib/auth";
 import { labelStances, model, provider, withLiveTakes } from "@/lib/llm";
 import { loadMarket } from "@/lib/providers";
 import { claimDebate, clientIp } from "@/lib/ratelimit";
-import { redditPosts } from "@/lib/reddit";
+import { blueskyPosts } from "@/lib/bluesky";
+import { redditEnabled, redditPosts } from "@/lib/reddit";
 import { substackPosts } from "@/lib/substack";
 import type { FollowedSource, Market } from "@/lib/types";
 
@@ -12,10 +13,14 @@ export const dynamic = "force-dynamic";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Real posts from the followed subreddits and newsletters, labelled yes/no/neutral for Scout. */
+/** Real posts from the followed newsletters, Bluesky accounts and (when configured) subreddits, labelled for Scout. */
 async function livePosts(market: Market, follows: FollowedSource[]) {
-  const [reddit, substack] = await Promise.all([redditPosts(market, follows), substackPosts(market, follows)]);
-  return labelStances(market, [...substack, ...reddit]);
+  const [reddit, substack, bluesky] = await Promise.all([
+    redditEnabled ? redditPosts(market, follows) : Promise.resolve([]),
+    substackPosts(market, follows),
+    blueskyPosts(market, follows),
+  ]);
+  return labelStances(market, [...substack, ...bluesky, ...reddit]);
 }
 
 /**
@@ -29,7 +34,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!market) return new Response("Market not found", { status: 404 });
 
   const user = await currentUser();
-  if (provider === "anthropic") {
+  // Only live debates spend on the API; demo markets are scripted, so they are never limited.
+  if (market.live && provider === "anthropic") {
     // Fails closed: if the limit can't be checked, a public link could spend without bound.
     const limited = await claimDebate(user ? `user:${user.id}` : `ip:${clientIp(req.headers)}`).catch((err) => {
       console.error("[ratelimit] check failed (is scripts/db/schema.sql applied?):", err);
@@ -46,7 +52,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     async start(controller) {
       const send = (e: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
       try {
-        // Live markets have no demo posts, so Scout reads the followed subreddits and newsletters instead.
+        // Live markets have no sample posts, so Scout reads the followed newsletters and accounts instead.
         // Learned weights apply to live markets only: they're learned from live calls, and demo cards show the priors.
         const [live, posts, weights] = await Promise.all([
           withLiveTakes(market),

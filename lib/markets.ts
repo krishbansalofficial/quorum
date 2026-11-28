@@ -65,62 +65,6 @@ export const MARKETS: Market[] = [
     },
   },
   {
-    id: "house-2026",
-    question: "Will Democrats win control of the US House in the 2026 midterms?",
-    description:
-      "Resolves YES if Democrats hold at least 218 seats in the House of Representatives following the November 3, 2026 general election, as determined by certified results.",
-    category: "Politics",
-    platform: "Polymarket",
-    marketProb: 0.57,
-    change24h: -1,
-    volume: "$12.7M",
-    traders: 26450,
-    resolves: "Nov 3, 2026",
-    history: hist([0.6, 0.61, 0.59, 0.58, 0.6, 0.58, 0.58, 0.57], [0.57, 0.58, 0.57, 0.56, 0.57, 0.56, 0.56, 0.55]),
-    signals: [
-      { label: "Generic ballot", value: "D +2.1", note: "Narrowed from D +3.4 in August", tone: "down" },
-      { label: "Midterm base rate", value: "Strong", note: "President's party usually loses seats", tone: "up" },
-      { label: "Key risk", value: "Redistricting", note: "New maps shifted a handful of seats", tone: "down" },
-    ],
-    summary:
-      "A genuine close call. History favours the out-party in midterms, but a narrowing generic ballot and mid-decade redistricting keep the committee slightly below the crowd.",
-    keywords: ["house", "midterm", "democrats", "republicans", "congress", "election", "polls", "ballot"],
-    takes: {
-      quinn: {
-        prob: 0.58,
-        headline: "The base rate does most of the work",
-        body:
-          "The president's party has lost House seats in the large majority of modern midterms. Starting from a narrow majority, even an average swing flips the chamber — the price is roughly fair.",
-        evidence: ["Midterm loss base rate ~90%", "Majority margin: narrow", "Market: 57%"],
-        challenge: { to: "mara", text: "Mara, a 1.3-point move in the generic ballot is inside normal noise. Why weight it above a century of midterm history?" },
-      },
-      mara: {
-        prob: 0.52,
-        headline: "Momentum has quietly stalled",
-        body:
-          "The generic ballot has narrowed since August and enthusiasm gaps in recent surveys are smaller than they were a month ago. Coverage tone has also shifted toward economic optimism.",
-        evidence: ["Generic ballot: D +2.1", "Enthusiasm gap narrowing", "Economic sentiment up"],
-        challenge: { to: "quinn", text: "Quinn, base rates assume a 'normal' environment. Midterms after redistricting aren't normal — what does your model do with the new maps?" },
-      },
-      atlas: {
-        prob: 0.54,
-        headline: "The maps matter more than the mood",
-        body:
-          "Mid-decade redistricting in several states moved a handful of competitive seats. Democrats likely need a larger popular-vote margin than in 2024 to reach 218.",
-        evidence: ["~5 seats shifted by new maps", "Higher national margin needed", "Few true toss-ups"],
-        challenge: { to: "rhea", text: "Rhea, you're calling this 'close', but the seat math is asymmetric. Shouldn't the structural headwind pull us further below 55?" },
-      },
-      rhea: {
-        prob: 0.55,
-        headline: "Don't trust anyone above 60 or below 50",
-        body:
-          "Polling error in midterms routinely runs several points in either direction. Any confident call here is overfitting; the honest answer is a slight lean.",
-        evidence: ["Typical polling error: 3–4 pts", "3 weeks to election day", "Wide outcome range"],
-        challenge: { to: "atlas", text: "Atlas, the redistricting effect is real but already well reported. Is there any evidence the crowd hasn't priced it?" },
-      },
-    },
-  },
-  {
     id: "ru-ua-ceasefire",
     question: "Will Russia and Ukraine agree to a 30-day ceasefire before 2027?",
     description:
@@ -285,62 +229,6 @@ export const MARKETS: Market[] = [
           "A small national decision might technically satisfy resolution, which adds YES tail risk. Still, nothing in the pipeline looks close.",
         evidence: ["Resolution includes national actions", "Ambiguous 'major' threshold", "Empty visible pipeline"],
         challenge: { to: "atlas", text: "Atlas, you're ignoring that any national authority counts. One small decision anywhere resolves YES." },
-      },
-    },
-  },
-  {
-    id: "gta6-on-time",
-    question: "Will GTA VI release on November 19, 2026 as scheduled?",
-    description:
-      "Resolves YES if Grand Theft Auto VI is commercially released on at least one console platform on or before November 19, 2026.",
-    category: "Culture",
-    platform: "Kalshi",
-    marketProb: 0.78,
-    change24h: 3,
-    volume: "$6.2M",
-    traders: 31200,
-    resolves: "Nov 19, 2026",
-    history: hist([0.7, 0.71, 0.72, 0.72, 0.74, 0.75, 0.75, 0.78], [0.74, 0.76, 0.77, 0.78, 0.8, 0.81, 0.82, 0.83]),
-    signals: [
-      { label: "Marketing cycle", value: "Ramping", note: "Trailer cadence matches launch window", tone: "up" },
-      { label: "Pre-orders", value: "Open", note: "Retail listings show the date", tone: "up" },
-      { label: "Key risk", value: "Delay history", note: "Already delayed once", tone: "down" },
-    ],
-    summary:
-      "The committee is more confident than the crowd. With five weeks to go and marketing in full swing, a late delay would be unusual — though this title has slipped before.",
-    keywords: ["gta", "gta vi", "gta 6", "rockstar", "take-two", "release", "delay", "game"],
-    takes: {
-      quinn: {
-        prob: 0.86,
-        headline: "Late slips this close to launch are rare",
-        body:
-          "Major releases that still hold their date five weeks out ship on time the vast majority of the time. Most delays are announced months earlier.",
-        evidence: ["5 weeks to launch", "Late-slip base rate: low", "Date reaffirmed in earnings call"],
-        challenge: { to: "rhea", text: "Rhea, one prior delay doesn't predict a second this late. Studios delay early, not five weeks out." },
-      },
-      mara: {
-        prob: 0.84,
-        headline: "The hype machine is fully on",
-        body:
-          "A new trailer, retail pre-orders and console bundle rumours all point to a locked date. Fan-community sentiment has flipped from anxious to confident.",
-        evidence: ["New trailer this month", "Pre-orders live", "Bundle rumours"],
-        challenge: { to: "atlas", text: "Atlas, you're citing certification risk, but there's no reporting of any problem. Isn't that speculative?" },
-      },
-      atlas: {
-        prob: 0.8,
-        headline: "Certification and shipping still need to land",
-        body:
-          "Console certification and physical manufacturing have hard deadlines. A late bug would hit a digital-only launch less, but a slip of even a day resolves NO.",
-        evidence: ["Cert deadlines passed?", "Any slip = NO", "Digital release possible"],
-        challenge: { to: "quinn", text: "Quinn, this publisher's own history includes a late delay. Your base rate is industry-wide, not studio-specific." },
-      },
-      rhea: {
-        prob: 0.79,
-        headline: "Priced roughly right — the tail is the studio",
-        body:
-          "This title has already slipped once, so the crowd is right to hold a delay premium. I'd sit near the market rather than chase the hype.",
-        evidence: ["Prior delay", "Single-company risk", "Hype ≠ ship date"],
-        challenge: { to: "mara", text: "Mara, fan sentiment is the least informative signal here. Pre-orders open with placeholder dates all the time." },
       },
     },
   },

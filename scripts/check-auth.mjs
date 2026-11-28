@@ -121,17 +121,22 @@ assert.equal((await submit({ email: "a@b.co", password: "wrongwrong", intent: "l
 assert.equal((await submit({ email: "who@b.co", password: "wrongwrong", intent: "login" })).error, "Wrong email or password.");
 
 // Free users can't follow; a wrong code doesn't unlock Pro; the right one does.
-assert.equal((await actions.follow("r/Economics")).error, "Following is a Pro feature.");
+assert.equal((await actions.follow("natesilver.net")).error, "Following is a Pro feature.");
 assert.equal(await actions.redeemPro(null, form({ code: "nope" })), "That code isn't valid.");
 assert.equal(await actions.redeemPro(null, form({ code: "letmein" })), null);
 assert.equal((await auth.currentUser()).pro, true);
 
 // Follows are validated on the server and saved per user.
-assert.deepEqual((await actions.follow("r/Economics")).source, { id: "reddit:r/economics", platform: "reddit", handle: "r/Economics" });
-assert.equal((await actions.follow("r/economics")).error, "You already follow r/economics.");
+assert.deepEqual((await actions.follow("natesilver.net")).source, { id: "substack:natesilver.net", platform: "substack", handle: "natesilver.net" });
+assert.equal((await actions.follow("https://natesilver.net/p/some-post")).error, "You already follow natesilver.net.");
+assert.deepEqual((await actions.follow("@APNews.com")).source, { id: "bluesky:apnews.com", platform: "bluesky", handle: "apnews.com" });
+assert.deepEqual((await actions.follow("https://bsky.app/profile/karlwhelan.bsky.social")).source, { id: "bluesky:karlwhelan.bsky.social", platform: "bluesky", handle: "karlwhelan.bsky.social" });
 assert.ok((await actions.follow("http://169.254.169.254/latest")).error, "an IP address is not a newsletter");
-assert.equal((await auth.getFollows(1)).length, 1);
-await actions.unfollow("reddit:r/Economics");
+assert.ok((await actions.follow("@localhost")).error, "a Bluesky handle must be a domain");
+// Without REDDIT_CLIENT_ID/SECRET, Reddit's public feeds don't answer, so subreddits are refused.
+assert.ok((await actions.follow("r/Economics")).error, "Reddit is off unless configured");
+assert.equal((await auth.getFollows(1)).length, 3);
+for (const id of ["substack:natesilver.net", "bluesky:apnews.com", "bluesky:karlwhelan.bsky.social"]) await actions.unfollow(id);
 assert.equal((await auth.getFollows(1)).length, 0);
 
 // Log out ends the session server-side too, so a copied cookie stops working.
@@ -217,9 +222,9 @@ assert.equal(await auth.currentUser(), null, "expired session rejected");
 rate.length = 0;
 ip = "8.8.8.8";
 await login("a@b.co", "password123");
-for (let i = 0; i < 25; i++) assert.ok((await actions.follow(`r/sub${String(i).padStart(2, "0")}`)).source, `follow ${i}`);
-assert.equal((await actions.follow("r/onemore")).error, "You can follow up to 25 sources.");
-assert.equal((await actions.follow("r/sub00")).error, "You already follow r/sub00.");
+for (let i = 0; i < 25; i++) assert.ok((await actions.follow(`news${String(i).padStart(2, "0")}.example.com`)).source, `follow ${i}`);
+assert.equal((await actions.follow("onemore.example.com")).error, "You can follow up to 25 sources.");
+assert.equal((await actions.follow("news00.example.com")).error, "You already follow news00.example.com.");
 assert.ok((await actions.follow(12345)).error);
 assert.ok((await actions.follow("r/" + "x".repeat(100_000))).error);
 

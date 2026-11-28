@@ -24,6 +24,12 @@ interface FeedCacheEntry {
 
 const CLIENT_ID = process.env.REDDIT_CLIENT_ID;
 const CLIENT_SECRET = process.env.REDDIT_CLIENT_SECRET;
+
+/**
+ * Reddit is offered as a source only with an OAuth app configured: the keyless RSS now answers
+ * 403/404/429 almost every time, so without keys a followed subreddit would silently read nothing.
+ */
+export const redditEnabled = !!(CLIENT_ID && CLIENT_SECRET);
 let token: { value: string; expiresAt: number } | null = null;
 
 /** App-only (client_credentials) token, reused until a minute before it expires. */
@@ -63,6 +69,28 @@ const cooldowns = new Map<string, number>();
 const STOP = new Set(
   "will the a an of in on at by to for be is are was before after than this that with from and or not who what which when how does do did its it end 2025 2026 2027 2028 2029 2030 yes no".split(" "),
 );
+
+// Words that recur across many markets: they can support a match but never make one alone,
+// or "next prime minister" would match every prime minister in the news.
+const GENERIC = new Set(
+  "next win wins winner nomination nominee presidential president prime minister election primary governor candidate party democratic republican cast film actor actress growth year per above below more less announce become leave release".split(" "),
+);
+
+/**
+ * Scores how well a post matches a market question: how many of the question's distinctive words it
+ * contains as whole words (plurals allowed). Zero unless it has at least two of them and one is
+ * specific (a name, place or subject, not "next" or "nomination"). Used for newsletter and Bluesky posts.
+ */
+export function keywordScore(question: string): (text: string) => number {
+  const terms = searchTerms(question, 8).split(" ").filter(Boolean);
+  const words = terms.map((t) => ({ specific: !GENERIC.has(t), re: new RegExp(`\\b${t}(?:s|es)?\\b`, "i") }));
+  const need = Math.min(2, terms.length);
+  return (text) => {
+    if (!words.length) return 0;
+    const hits = words.filter((w) => w.re.test(text));
+    return hits.length >= need && hits.some((h) => h.specific) ? hits.length : 0;
+  };
+}
 
 /** The question's distinctive words. Reddit search ANDs its terms, so it keeps the default of three. */
 export function searchTerms(question: string, max = 3): string {

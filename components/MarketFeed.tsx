@@ -14,7 +14,7 @@ const CATS: ("All markets" | Category)[] = ["All markets", "Politics", "Economy"
 export function MarketFeed({ markets }: { markets: FeedMarket[] }) {
   const [cat, setCat] = useState<(typeof CATS)[number]>("All markets");
   const [q, setQ] = useState("");
-  const { pro, follows } = usePlan();
+  const { pro } = usePlan();
 
   const shown = useMemo(
     () =>
@@ -43,7 +43,7 @@ export function MarketFeed({ markets }: { markets: FeedMarket[] }) {
       <div className="grid-2">
         {shown.map((m) => {
           const c = m.consensus;
-          const chatter = pro ? postsForMarket(m, follows).length : 0;
+          const chatter = pro && !m.live ? postsForMarket(m).length : 0;
           return (
             <Link key={m.id} href={`/markets/${m.id}`} className="card mcard">
               <div style={{ display: "flex", gap: 10, alignItems: "center" }}>

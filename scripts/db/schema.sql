@@ -40,11 +40,15 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS follows (
   user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   source_id TEXT NOT NULL,
-  platform TEXT NOT NULL CHECK (platform IN ('reddit', 'substack')),
+  platform TEXT NOT NULL CHECK (platform IN ('reddit', 'substack', 'bluesky')),
   handle TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, source_id)
 );
+
+-- Bluesky follows were added after the first release; widens the check on an existing table. Safe to re-run.
+ALTER TABLE follows DROP CONSTRAINT IF EXISTS follows_platform_check;
+ALTER TABLE follows ADD CONSTRAINT follows_platform_check CHECK (platform IN ('reddit', 'substack', 'bluesky'));
 
 -- Rate-limit events (lib/ratelimit.ts): debates, login/signup attempts, Pro code guesses.
 CREATE TABLE IF NOT EXISTS rate_events (

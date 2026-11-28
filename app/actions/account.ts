@@ -5,8 +5,11 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import * as auth from "@/lib/auth";
+import { latestBlueskyPost } from "@/lib/bluesky";
 import { clientIp, overLimit } from "@/lib/ratelimit";
+import { redditEnabled } from "@/lib/reddit";
 import { parseHandle } from "@/lib/sources";
+import { latestSubstackPost } from "@/lib/substack";
 import type { FollowedSource } from "@/lib/types";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -70,7 +73,9 @@ export async function follow(raw: string): Promise<{ error?: string; source?: Fo
   const user = await auth.currentUser();
   if (!user?.pro) return { error: "Following is a Pro feature." };
   const source = parseHandle(String(raw).slice(0, 300));
-  if (!source) return { error: "Enter a subreddit like r/Economics or a newsletter like natesilver.net." };
+  if (!source || (source.platform === "reddit" && !redditEnabled)) {
+    return { error: "Enter a newsletter like natesilver.net or a Bluesky account like @apnews.com." };
+  }
   const error = await auth.addFollow(user.id, source);
   if (error) return { error };
   return { source: { ...source, id: source.id.toLowerCase() } };
@@ -79,4 +84,26 @@ export async function follow(raw: string): Promise<{ error?: string; source?: Fo
 export async function unfollow(sourceId: string) {
   const user = await auth.currentUser();
   if (user) await auth.removeFollow(user.id, String(sourceId));
+}
+
+export type SourcePreview = { title: string; ago: string } | null;
+
+/**
+ * The latest post from each of the user's own follows, keyed by source id. Doubles as a check that the
+ * source can actually be read: null means Scout won't get anything from it. Feeds are cached, so this is cheap.
+ */
+export async function previewSources(): Promise<Record<string, SourcePreview>> {
+  const user = await auth.currentUser();
+  if (!user?.pro) return {};
+  const follows = await auth.getFollows(user.id);
+  const entries = await Promise.all(
+    follows.map(async (f): Promise<[string, SourcePreview]> => {
+      const latest =
+        f.platform === "substack" ? await latestSubstackPost(f.handle)
+        : f.platform === "bluesky" ? await latestBlueskyPost(f.handle)
+        : null;
+      return [f.id, latest];
+    }),
+  );
+  return Object.fromEntries(entries);
 }

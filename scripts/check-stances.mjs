@@ -48,9 +48,11 @@ mock.module(new URL("lib/providers.ts", root).href, {
   namedExports: { loadMarket: async () => market, withLiveContext: async (m) => m },
 });
 mock.module(new URL("lib/reddit.ts", root).href, {
-  namedExports: { redditPosts: async () => POSTS.map((p) => ({ ...p })), retryAfterMs: () => null, plain: (s) => s, ago: () => "1h", searchTerms: () => "" },
+  // Reddit as if configured, so these checks exercise the labelling of its posts.
+  namedExports: { redditEnabled: true, redditPosts: async () => POSTS.map((p) => ({ ...p })), retryAfterMs: () => null, plain: (s) => s, ago: () => "1h", searchTerms: () => "" },
 });
 mock.module(new URL("lib/substack.ts", root).href, { namedExports: { substackPosts: async () => [] } });
+mock.module(new URL("lib/bluesky.ts", root).href, { namedExports: { blueskyPosts: async () => [] } });
 let recorded = [];
 mock.module(new URL("lib/calibration.ts", root).href, {
   namedExports: { recordCall: async (...args) => void recorded.push(args), currentWeights: async () => ({ quinn: 0.3, mara: 0.25, atlas: 0.25, rhea: 0.2 }) },

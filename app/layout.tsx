@@ -6,6 +6,7 @@ import { PlanProvider } from "@/components/PlanProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { currentUser, getFollows } from "@/lib/auth";
 import { provider } from "@/lib/llm";
+import { redditEnabled } from "@/lib/reddit";
 
 export const metadata: Metadata = {
   title: "Market Consensus",
@@ -27,7 +28,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         {/* Keyed by account so logging in or out resets client state. */}
-        <PlanProvider key={user?.email ?? "anon"} user={user && { email: user.email, pro: user.pro }} initialFollows={follows}>
+        <PlanProvider key={user?.email ?? "anon"} user={user && { email: user.email, pro: user.pro }} initialFollows={follows} redditEnabled={redditEnabled}>
           <div className="shell">
             <Sidebar engine={provider === "anthropic" ? "Claude agents" : "mock engine"} />
             <div className="main">
@@ -37,7 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <span style={{ color: "var(--teal)" }}><Pulse /></span> Editorial analysis for a moving world
                   </span>
                   <span style={{ display: "inline-flex", gap: 14, alignItems: "center" }}>
-                    <span className="demo-pill">LIVE + DEMO</span>
+                    <span className="demo-pill">LIVE</span>
                     <Link href="/how-it-works">How it works ↗</Link>
                   </span>
                 </div>

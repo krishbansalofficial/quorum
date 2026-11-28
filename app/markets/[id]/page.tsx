@@ -19,48 +19,42 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
   const yes = Math.round(market.marketProb * 100);
 
   return (
-    <div style={{ paddingTop: 28 }}>
-      <Link href="/" className="muted" style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13.5 }}>
-        <Back size={14} /> All markets
+    <div style={{ paddingTop: 28, display: "flex", flexDirection: "column", gap: 24 }}>
+      <Link href={market.live ? "/" : "/demo"} className="back-link">
+        <Back size={14} /> {market.live ? "All markets" : "Practice markets"}
       </Link>
-      <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 18 }}>
-        <span className="chip">{market.category}</span>
-        {market.live ? (
-          <span className="live"><span className="dot green" /> LIVE ON {market.platform.toUpperCase()}</span>
-        ) : (
-          <span className="chip">DEMO · {market.platform.toUpperCase()}</span>
-        )}
-      </div>
-      <h1 style={{ fontSize: "clamp(34px, 5vw, 56px)", lineHeight: 1.05, marginTop: 14, maxWidth: 900 }}>{market.question}</h1>
-      <p className="lede" style={{ fontSize: 16.5, maxWidth: 760 }}>{market.description}</p>
-      <div className="meta" style={{ borderTop: "1px solid var(--line)", borderBottom: "1px solid var(--line)", padding: "12px 0", margin: "18px 0 26px" }}>
-        <span><Clock size={13} /> Resolves {market.resolves}</span>
-        <span><Bars size={13} /> {market.volume} volume</span>
-        {market.traders !== undefined && <span><Users size={13} /> {market.traders.toLocaleString()} traders</span>}
-      </div>
+      <header style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="meta" style={{ alignItems: "center" }}>
+          <span className="chip">{market.category}</span>
+          {market.live ? (
+            <span className="live"><span className="dot green" /> Live · {market.platform}</span>
+          ) : (
+            <span className="chip gold">Practice market</span>
+          )}
+          <span><Clock size={13} /> Resolves {market.resolves}</span>
+          <span><Bars size={13} /> {market.volume} traded</span>
+          {market.traders !== undefined && <span><Users size={13} /> {market.traders.toLocaleString()} traders</span>}
+        </div>
+        <h1 className="market-q">{market.question}</h1>
+      </header>
 
       <MarketDetail
         market={market}
         baseline={baseline}
         crowd={
-        <div className="card pad crowd">
-          <div className="eyebrow dim">Market pricing</div>
-          <h3 style={{ fontSize: 22, margin: "4px 0 14px" }}>The crowd says</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <div className="box" style={{ background: "var(--teal-soft)", color: "var(--teal)" }}>
-              <div className="k">YES</div><div className="v">{yes}%</div>
+          <div className="card pad crowd">
+            <div className="eyebrow dim">The crowd says</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }}>
+              <div className="box yes"><div className="k">Yes</div><div className="v">{yes}%</div></div>
+              <div className="box no"><div className="k">No</div><div className="v">{100 - yes}%</div></div>
             </div>
-            <div className="box" style={{ background: "var(--red-soft)", color: "var(--red)" }}>
-              <div className="k">NO</div><div className="v">{100 - yes}%</div>
-            </div>
+            <p className="muted" style={{ margin: "14px 0 0", fontSize: 14 }}>
+              {market.change24h === 0
+                ? `No change ${(market.changeLabel ?? "since yesterday").toLowerCase()}.`
+                : `${market.change24h > 0 ? "Up" : "Down"} ${Math.abs(market.change24h).toFixed(1)} pts ${(market.changeLabel ?? "since yesterday").toLowerCase()}.`}
+              {market.live ? ` Price from ${market.platform}.` : ""}
+            </p>
           </div>
-          <div style={{ borderTop: "1px solid var(--line)", marginTop: 16, paddingTop: 12 }}>
-            <div className="eyebrow dim" style={{ fontSize: 10 }}>{market.changeLabel ?? "Since yesterday"}</div>
-            <b style={{ color: market.change24h >= 0 ? "var(--teal)" : "var(--red)", fontSize: 18 }}>
-              {market.change24h >= 0 ? "+" : ""}{market.change24h.toFixed(1)} pts
-            </b>
-          </div>
-        </div>
         }
         insights={
       <div className="detail-grid">
@@ -81,6 +75,12 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
           <ProbabilityChart history={market.history} />
         </div>
         )}
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <details className="card pad rules">
+          <summary><span className="eyebrow dim">Resolution rules</span><span className="rules-hint">How this market settles</span></summary>
+          <p>{market.description}</p>
+          {market.extraRules && <p>{market.extraRules}</p>}
+        </details>
         <div className="card pad">
           <div className="eyebrow dim">Evidence signals</div>
           <h3 style={{ fontSize: 22, margin: "4px 0 14px" }}>What is moving it</h3>
@@ -95,6 +95,7 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
               </div>
             ))}
           </div>
+        </div>
         </div>
       </div>
         }

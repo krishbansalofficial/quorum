@@ -15,6 +15,8 @@ export interface Account {
 interface PlanState {
   user: Account | null;
   pro: boolean;
+  /** Whether subreddits can be followed (only with Reddit OAuth configured on the server). */
+  redditEnabled: boolean;
   follows: FollowedSource[];
   /** Returns an error message, or null when the source was added. */
   addFollow: (raw: string) => Promise<string | null>;
@@ -23,7 +25,17 @@ interface PlanState {
 
 const Ctx = createContext<PlanState | null>(null);
 
-export function PlanProvider({ user, initialFollows, children }: { user: Account | null; initialFollows: FollowedSource[]; children: React.ReactNode }) {
+export function PlanProvider({
+  user,
+  initialFollows,
+  redditEnabled,
+  children,
+}: {
+  user: Account | null;
+  initialFollows: FollowedSource[];
+  redditEnabled: boolean;
+  children: React.ReactNode;
+}) {
   const [follows, setFollows] = useState(initialFollows);
 
   const addFollow = useCallback(async (raw: string) => {
@@ -38,7 +50,7 @@ export function PlanProvider({ user, initialFollows, children }: { user: Account
   }, []);
 
   return (
-    <Ctx.Provider value={{ user, pro: !!user?.pro, follows, addFollow, removeFollow }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ user, pro: !!user?.pro, redditEnabled, follows, addFollow, removeFollow }}>{children}</Ctx.Provider>
   );
 }
 

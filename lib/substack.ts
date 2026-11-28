@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { ago, plain, searchTerms } from "./reddit";
+import { ago, keywordScore, plain } from "./reddit";
 import { SUBSTACK_HOST } from "./sources";
 import type { FollowedSource, Market, SourcePost } from "./types";
 
@@ -87,35 +87,36 @@ export async function fetchFeed(host: string): Promise<string | null> {
   }
 }
 
-/** The market's posts from one feed: recent, and mentioning enough of the question's keywords. Exported for testing. */
+/** The market's posts from one feed: recent, matching the question's keywords, best matches first. Exported for testing. */
 export function matchFeed(xml: string, host: string, market: Market): SourcePost[] {
-  const terms = searchTerms(market.question, 6).split(" ").filter(Boolean);
-  if (!terms.length) return [];
-  const need = Math.min(2, terms.length);
+  const score = keywordScore(market.question);
   const newsletter = plain(tag(xml.split("<item>")[0], "title"));
   const cutoff = Date.now() - MAX_AGE_DAYS * 86400000;
-  const posts: SourcePost[] = [];
+  const matches: { post: SourcePost; score: number }[] = [];
   for (const [, item] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const published = tag(item, "pubDate");
     if (new Date(published).getTime() < cutoff) continue;
     const title = plain(tag(item, "title"));
     const subtitle = plain(tag(item, "description"));
     const body = plain(tag(item, "content:encoded")).slice(0, 4000);
-    const haystack = `${title} ${subtitle} ${body}`.toLowerCase();
-    if (terms.filter((t) => new RegExp(`\\b${t}`).test(haystack)).length < need) continue;
+    const s = score(`${title} ${subtitle} ${body}`);
+    if (!s) continue;
     const excerpt = subtitle || body;
-    posts.push({
-      sourceId: `substack:${host}`,
-      author: plain(tag(item, "dc:creator")) || newsletter || host,
-      text: excerpt ? `${title} — ${excerpt.slice(0, 260)}${excerpt.length > 260 ? "…" : ""}` : title,
-      stance: "neutral",
-      marketIds: [market.id],
-      ago: ago(new Date(published).toISOString()),
-      engagement: newsletter ? `via ${newsletter}` : "via Substack",
+    matches.push({
+      score: s,
+      post: {
+        sourceId: `substack:${host}`,
+        author: plain(tag(item, "dc:creator")) || newsletter || host,
+        text: excerpt ? `${title} — ${excerpt.slice(0, 260)}${excerpt.length > 260 ? "…" : ""}` : title,
+        stance: "neutral",
+        marketIds: [market.id],
+        ago: ago(new Date(published).toISOString()),
+        engagement: newsletter ? `via ${newsletter}` : "via Substack",
+      },
     });
-    if (posts.length >= PER_SOURCE) break;
   }
-  return posts;
+  // Stable sort: among equal matches the feed's newest-first order is kept.
+  return matches.sort((a, b) => b.score - a.score).slice(0, PER_SOURCE).map((m) => m.post);
 }
 
 /** Recent posts about this market from the Substack newsletters the user follows. */
@@ -126,4 +127,18 @@ export async function substackPosts(market: Market, follows: FollowedSource[]): 
     .map((f) => f.handle);
   const feeds = await Promise.all(hosts.map(fetchFeed));
   return feeds.flatMap((xml, i) => (xml ? matchFeed(xml, hosts[i], market) : []));
+}
+
+/** The newsletter's latest post, for the Following page preview. Null if the feed can't be read. */
+export async function latestSubstackPost(host: string): Promise<{ title: string; ago: string } | null> {
+  if (!SUBSTACK_HOST.test(host)) return null;
+  const xml = await fetchFeed(host);
+  if (!xml) return null;
+  const item = xml.match(/<item>([\s\S]*?)<\/item>/)?.[1];
+  if (!item) return { title: "No recent posts", ago: "" };
+  const published = new Date(tag(item, "pubDate"));
+  return {
+    title: plain(tag(item, "title")) || "Untitled post",
+    ago: Number.isNaN(published.getTime()) ? "" : ago(published.toISOString()),
+  };
 }

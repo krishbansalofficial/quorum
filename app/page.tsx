@@ -8,9 +8,8 @@ export const dynamic = "force-dynamic";
 
 export default async function Discover() {
   const markets = (await listMarkets()).map((m) => ({ ...m, consensus: baselineConsensus(m) }));
-  const called = markets.flatMap((m) => (m.consensus ? [m.consensus] : []));
-  const avgConf = called.length ? Math.round((called.reduce((s, c) => s + c.confidence, 0) / called.length) * 100) : 0;
-  const disagreements = called.filter((c) => Math.abs(c.edge) >= 3).length;
+  const platforms = new Set(markets.map((m) => m.platform)).size;
+  const contested = markets.filter((m) => m.marketProb >= 0.25 && m.marketProb <= 0.75).length;
 
   return (
     <>
@@ -28,10 +27,10 @@ export default async function Discover() {
           <Link href="/following" className="link-u">Follow your own sources →</Link>
         </div>
         <div className="stats" style={{ marginTop: 40 }}>
-          <div className="stat"><div className="k">Markets tracked</div><div className="v">{markets.length}</div></div>
+          <div className="stat"><div className="k">Live markets</div><div className="v">{markets.length}</div></div>
+          <div className="stat"><div className="k">Platforms</div><div className="v">{platforms}</div></div>
+          <div className="stat"><div className="k">Still contested</div><div className="v">{contested}</div></div>
           <div className="stat"><div className="k">Committee seats</div><div className="v">4 + you</div></div>
-          <div className="stat"><div className="k">Avg. confidence</div><div className="v">{avgConf}%</div></div>
-          <div className="stat"><div className="k">Disagree w/ crowd</div><div className="v">{disagreements}</div></div>
         </div>
       </section>
 
@@ -39,9 +38,19 @@ export default async function Discover() {
         <div className="eyebrow">The desk</div>
         <h2 className="section-title">What deserves your attention</h2>
         <p className="muted" style={{ marginTop: 4, marginBottom: 22 }}>
-          Each card shows the committee&apos;s call next to the crowd&apos;s price. Open one to watch the debate.
+          The most active questions that are still genuinely open, live from Polymarket and Kalshi. Open one and convene the committee.
         </p>
-        <MarketFeed markets={markets} />
+        {markets.length > 0 ? (
+          <MarketFeed markets={markets} />
+        ) : (
+          <div className="card pad">
+            <b>Live markets couldn&apos;t be loaded right now.</b>
+            <p className="muted" style={{ margin: "6px 0 0" }}>
+              Polymarket and Kalshi didn&apos;t respond. Try again in a minute, or open the{" "}
+              <Link href="/demo" className="link-u">practice markets</Link>, which debate without live data.
+            </p>
+          </div>
+        )}
       </section>
 
       <section style={{ borderTop: "1px solid var(--line)", marginTop: 56, paddingTop: 44 }} className="grid-2">

@@ -11,8 +11,8 @@ import type { AgentId, AgentTake, Market, SourcePost } from "./types";
  * (in a second pass, after seeing everyone's openings) picks a colleague to
  * challenge. The debate engine's rounds, revision rule and weighting stay the same.
  *
- * Demo markets fall back to their scripted takes on any error, so a demo never breaks.
- * Live markets have no scripted takes, so they report the error instead.
+ * Demo markets never call the LLM: they always use their scripted takes, so a demo never breaks.
+ * Live markets have no scripted takes, so they report any error instead.
  */
 
 export const provider = (process.env.LLM_PROVIDER ?? "mock").toLowerCase();
@@ -82,12 +82,11 @@ async function challenge(m: Market, id: CoreId, openings: Record<CoreId, Omit<Ag
 
 /** Returns a copy of the market whose agent takes were written by the LLM. */
 export async function withLiveTakes(m: Market): Promise<Market> {
-  if (provider !== "anthropic") {
-    if (m.live) throw new Error("Live markets need LLM_PROVIDER=anthropic and an ANTHROPIC_API_KEY.");
-    return m;
-  }
+  // Demo markets always debate on their scripted takes: free, instant, and the fallback when the API is down.
+  if (!m.live) return m;
+  if (provider !== "anthropic") throw new Error("Live markets need LLM_PROVIDER=anthropic and an ANTHROPIC_API_KEY.");
   try {
-    const live = m.live ? await withLiveContext(m) : m;
+    const live = await withLiveContext(m);
     const ids = CORE_AGENTS as CoreId[];
     const ops = await Promise.all(ids.map((id) => opening(live, id)));
     const openings = Object.fromEntries(ids.map((id, i) => [id, ops[i]])) as Record<CoreId, Omit<AgentTake, "challenge">>;
@@ -97,9 +96,8 @@ export async function withLiveTakes(m: Market): Promise<Market> {
     ) as Market["takes"];
     return { ...live, takes };
   } catch (err) {
-    if (m.live) throw new Error(`The committee could not run: ${err instanceof Error ? err.message.slice(0, 200) : "unknown error"}`);
-    console.error("[llm] falling back to scripted takes:", err);
-    return m;
+    // Live markets have no scripted takes to fall back on, so the error is shown.
+    throw new Error(`The committee could not run: ${err instanceof Error ? err.message.slice(0, 200) : "unknown error"}`);
   }
 }
 

@@ -30,7 +30,7 @@ export interface DebateOptions {
   follows?: FollowedSource[];
   /** Pro tier: include the Scout agent that argues from followed sources. */
   pro?: boolean;
-  /** Posts already fetched for this market (live Reddit). Defaults to the demo dataset. */
+  /** Posts already fetched for this live market (newsletters, Bluesky, Reddit). Defaults to the demo sample posts. */
   posts?: SourcePost[];
   /** Core-agent weights learned from the track record (lib/calibration.ts). Defaults to the priors in lib/agents.ts. */
   weights?: Partial<Record<AgentId, number>>;
@@ -59,7 +59,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
   const takes = market.takes;
   if (!takes) throw new Error("This market has no agent takes yet");
   const follows = opts.follows ?? [];
-  const posts = opts.pro ? (opts.posts ?? postsForMarket(market, follows)) : [];
+  const posts = opts.pro ? (opts.posts ?? postsForMarket(market)) : [];
   const scoutActive = opts.pro && posts.length > 0;
 
   // ---------- Round 1: opening reads ----------
@@ -106,7 +106,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
         headline: "Nothing from your sources yet",
         text:
           follows.length === 0
-            ? "You aren't following any sources yet. Add a subreddit on the Following page and I'll bring their view into the debate."
+            ? "You aren't following any sources yet. Add a newsletter or Bluesky account on the Following page and I'll bring their view into the debate."
             : "None of the sources you follow have posted about this market recently, so I'm sitting this one out. My weight is redistributed to the other specialists.",
       });
     }
@@ -185,6 +185,22 @@ function weighted(probs: Partial<Record<AgentId, number>>, learned: Partial<Reco
   return { prob, weights };
 }
 
+/** A plain-English reading of a live call: where it sits against the crowd, and how much the agents agree. */
+function describeCall(prob: number, crowd: number, spread: number): string {
+  const edge = Math.round((prob - crowd) * 100);
+  const vsCrowd =
+    Math.abs(edge) < 2
+      ? `The committee lands where the crowd is, at ${Math.round(prob * 100)}%.`
+      : `The committee is ${Math.abs(edge)} point${Math.abs(edge) === 1 ? "" : "s"} ${edge > 0 ? "more" : "less"} confident than the crowd that this happens.`;
+  const agreement =
+    spread <= 10
+      ? `Its specialists ended within ${spread} points of each other, so treat this as a fairly firm read.`
+      : spread <= 25
+        ? `Its specialists ended ${spread} points apart, so there is real disagreement behind the number.`
+        : `Its specialists ended ${spread} points apart: read the debate before trusting the average.`;
+  return `${vsCrowd} ${agreement}`;
+}
+
 function aggregate(
   market: Market,
   probs: Partial<Record<AgentId, number>>,
@@ -203,7 +219,8 @@ function aggregate(
     edge: Math.round((prob - market.marketProb) * 100),
     spread: Math.round((Math.max(...ps) - Math.min(...ps)) * 100),
     weights,
-    summary: market.summary,
+    // Live markets have no scripted summary, so say what the numbers mean.
+    summary: market.live ? describeCall(prob, market.marketProb, Math.round((Math.max(...ps) - Math.min(...ps)) * 100)) : market.summary,
   };
   if (withoutSources) {
     const base = weighted(withoutSources, learned).prob;

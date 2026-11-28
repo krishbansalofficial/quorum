@@ -10,7 +10,26 @@ const fmt = (b: number | null) => (b === null ? "—" : b.toFixed(3));
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export default async function CalibrationPage() {
-  const r = await calibrationReport();
+  const r = await calibrationReport().catch((err) => {
+    console.error("[calibration] report failed:", err);
+    return null;
+  });
+  if (!r) {
+    return (
+      <div style={{ paddingTop: 44, maxWidth: 900 }}>
+        <div className="eyebrow">Track record</div>
+        <h1 style={{ fontSize: "clamp(36px, 5vw, 56px)", marginTop: 10 }}>Calibration</h1>
+        <div className="card pad" style={{ marginTop: 24 }}>
+          <b>The track record isn&apos;t available right now.</b>
+          <p className="muted" style={{ margin: "6px 0 0" }}>
+            {process.env.DATABASE_URL
+              ? "The database didn't respond. Try again in a minute."
+              : "This copy of the app has no database connected (DATABASE_URL), so no committee calls are logged here."}
+          </p>
+        </div>
+      </div>
+    );
+  }
   const verdict =
     r.committeeBrier === null || r.crowdBrier === null
       ? null

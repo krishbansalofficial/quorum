@@ -1,18 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AGENTS, CORE_AGENTS } from "@/lib/agents";
 import { postsForMarket } from "@/lib/sources";
 import type { AgentId, ConsensusResult, DebateEvent, DebateMessage, Market, Round } from "@/lib/types";
-import { Check, Lock, Play, Reply, Star, Users } from "./Icons";
+import { Check, Play, Reply, Star } from "./Icons";
 import { usePlan } from "./PlanProvider";
 
+// Layout and states follow DESIGN.md: the verdict card holds the main action and the live progress,
+// the movement chart leads the explanation, and arguments are short until expanded.
+
+type Status = "idle" | "running" | "done" | "error";
 type RoundState = { round: Round; title: string; subtitle: string; messages: DebateMessage[] };
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 
+const ROUND_TABS: { round: Round; label: string }[] = [
+  { round: 1, label: "Opening reads" },
+  { round: 2, label: "Cross-examination" },
+  { round: 3, label: "Revised calls" },
+];
+
 function Avatar({ id }: { id: AgentId }) {
-  return <div className="avatar" style={{ background: AGENTS[id].color }}>{AGENTS[id].initials}</div>;
+  return <div className="avatar" style={{ background: AGENTS[id].color }} aria-hidden="true">{AGENTS[id].initials}</div>;
 }
 
 export function MarketDetail({
@@ -27,19 +37,26 @@ export function MarketDetail({
   insights: React.ReactNode;
 }) {
   const { pro, follows } = usePlan();
-  const [status, setStatus] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [status, setStatus] = useState<Status>("idle");
   const [rounds, setRounds] = useState<RoundState[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [result, setResult] = useState<ConsensusResult | null>(null);
   const [error, setError] = useState("");
-  const debateRef = useRef<HTMLDivElement>(null);
+  const [picked, setPicked] = useState<Round | null>(null); // null: follow the live round
+  const [elapsed, setElapsed] = useState(0);
 
-  // Demo markets have sample posts we can count up front. Live markets' posts are only fetched when the
-  // committee convenes, so all we know beforehand is how many sources Scout will check.
-  const relevantPosts = pro && !market.live ? postsForMarket(market, follows) : [];
-  const liveSources = pro && market.live ? follows.length : 0;
-  const scoutHasNothing = pro && (market.live ? liveSources === 0 : relevantPosts.length === 0);
-  const shown = result ?? baseline;
+  useEffect(() => {
+    if (status !== "running") return;
+    const start = Date.now();
+    const t = setInterval(() => setElapsed(Math.round((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [status]);
+
+  // Practice markets have sample posts we can count up front. Live markets' posts are only fetched when
+  // the committee convenes, so all we know beforehand is how many sources Scout will check.
+  const relevantPosts = pro && !market.live ? postsForMarket(market) : [];
+  const scoutHasNothing = pro && (market.live ? follows.length === 0 : relevantPosts.length === 0);
+  const shown = status === "running" ? null : (result ?? baseline);
   const personalised = !!result?.withoutSourcesProb;
 
   async function run() {
@@ -47,15 +64,15 @@ export function MarketDetail({
     setRounds([]);
     setResult(null);
     setError("");
-    debateRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setPicked(null);
+    setElapsed(0);
     try {
-      const res = await fetch(`/api/debate/${market.id}`, {
-        method: "POST", // plan and follows come from the session cookie
-      });
+      const res = await fetch(`/api/debate/${market.id}`, { method: "POST" }); // plan and follows come from the session cookie
       if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || `Server returned ${res.status}`);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
+      let failed = false;
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -64,10 +81,13 @@ export function MarketDetail({
         buf = parts.pop() ?? "";
         for (const part of parts) {
           const line = part.trim();
-          if (line.startsWith("data:")) handle(JSON.parse(line.slice(5)) as DebateEvent);
+          if (!line.startsWith("data:")) continue;
+          const event = JSON.parse(line.slice(5)) as DebateEvent;
+          if (event.type === "error") failed = true;
+          handle(event);
         }
       }
-      setStatus("done");
+      setStatus(failed ? "error" : "done");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
       setStatus("error");
@@ -110,216 +130,337 @@ export function MarketDetail({
     }
   }
 
-  const markerLeft = `${Math.round(market.marketProb * 100)}%`;
+  const liveRound = rounds[rounds.length - 1]?.round ?? null;
+  const viewRound = picked ?? liveRound;
+  const viewing = rounds.find((r) => r.round === viewRound);
+  const movement = movementRows(rounds);
 
   return (
     <>
       {/* ---------- verdict + crowd ---------- */}
-      <div className="top-grid">
-        <div className="verdict">
-          {shown ? (
-            <>
-              <div className="conf"><div className="k">CONFIDENCE</div><div className="v">{pct(shown.confidence)}</div></div>
-              <div className="eyebrow">Weighted consensus call</div>
-              <div style={{ display: "flex", alignItems: "baseline", marginTop: 8, flexWrap: "wrap", gap: 6 }}>
-                <span className="pct">{pct(shown.prob)}</span>
-                <span className="lean">{shown.leaning}</span>
-              </div>
-              {personalised && (
-                <div style={{ marginTop: 10 }}>
-                  <span className="personal"><Star size={13} /> Personalised with your sources · committee alone said {pct(result!.withoutSourcesProb!)}</span>
-                </div>
-              )}
-              <div className="bar">
-                <i style={{ width: pct(shown.prob) }} />
-                <span className="mk" style={{ left: markerLeft }} data-l={`crowd ${pct(market.marketProb)}`} />
-              </div>
-              <p>{shown.summary}</p>
-              <div className="foot">
-                <span>{result ? "Updated just now" : "Last committee run"}</span>
-                <span>·</span>
-                <span>{shown.edge === 0 ? "Agrees with the crowd" : `${shown.edge > 0 ? "+" : ""}${shown.edge} pts vs the crowd`}</span>
-                <span>·</span>
-                <span>Agents spread {shown.spread} pts</span>
-              </div>
-            </>
+      <section className="verdict-row" aria-label="Verdict">
+        <div className="verdict" aria-live="polite">
+          {status === "running" ? (
+            <Progress step={Math.min(rounds.length, 3)} elapsed={elapsed} live={!!market.live} />
+          ) : shown ? (
+            <Result shown={shown} market={market} personalised={personalised} fresh={!!result} withoutSources={result?.withoutSourcesProb} />
           ) : (
-            <>
-              <div className="eyebrow">Weighted consensus call</div>
-              <p style={{ marginTop: 10 }}>No call yet. Convene the committee below for a live read from four specialists.</p>
-            </>
+            <NotConvened market={market} />
           )}
+          {status === "error" && <p className="verdict-err" role="alert">{error || "The committee couldn't finish. Try again."}</p>}
+          <div className="actions">
+            <button type="button" className="btn btn-gold" onClick={run} disabled={status === "running"}>
+              <Play size={14} />
+              {status === "running" ? "Debating…" : status === "idle" ? (shown ? "Watch the debate" : "Convene the committee") : status === "error" ? "Try again" : "Run the debate again"}
+            </button>
+            <span className="foot-note">
+              {status === "running"
+                ? "Streaming as each specialist finishes"
+                : result
+                  ? `Convened just now · ${result.edge === 0 ? "agrees with the crowd" : `${result.edge > 0 ? "+" : ""}${result.edge} pts vs the crowd`} · agents ${result.spread} pts apart`
+                  : market.live
+                    ? "About 30 seconds · 4 specialists · 3 rounds"
+                    : "Practice market · scripted arguments"}
+            </span>
+          </div>
         </div>
         {crowd}
-      </div>
+      </section>
 
-      {insights}
+      {/* ---------- how the debate moved ---------- */}
+      {status === "done" && movement.length > 0 && <Movement rows={movement} crowd={market.marketProb} />}
 
-      {/* ---------- debate ---------- */}
-      <section ref={debateRef} className="card pad" style={{ marginTop: 20, scrollMarginTop: 20 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-end", flexWrap: "wrap" }}>
-          <div>
-            <div className="eyebrow dim">The debate</div>
-            <h2 className="section-title" style={{ fontSize: 30 }}>Four reads, one call</h2>
-            <p className="muted" style={{ margin: "4px 0 0", maxWidth: 560 }}>
-              Watch the committee argue it out: independent reads, a round of cross-examination, then revised calls that feed the weighted consensus.
-            </p>
+      {/* ---------- the debate ---------- */}
+      {rounds.length > 0 && (
+        <section className="debate" aria-label="The debate">
+          <div className="section-head">
+            <h2 className="section-title" style={{ fontSize: 28, margin: 0 }}>The debate</h2>
+            {viewing && <span className="muted" style={{ fontSize: 13.5 }}>{viewing.subtitle}</span>}
           </div>
-          <button className="btn btn-dark" onClick={run} disabled={status === "running"}>
-            <Play size={14} />
-            {status === "running" ? "Debating…" : status === "idle" ? "Convene the committee" : "Run it again"}
-          </button>
-        </div>
-
-        <div className="roster" style={{ marginTop: 22 }}>
-          {CORE_AGENTS.map((id) => (
-            <div key={id} className="member">
-              <Avatar id={id} />
-              <div className="nm">{AGENTS[id].name}</div>
-              <div className="rl">{AGENTS[id].role}</div>
-              <div className="w">weight {Math.round(AGENTS[id].weight * 100)}</div>
-            </div>
-          ))}
-          <div className={`member ${pro ? "" : "locked"}`} style={pro ? { borderColor: "var(--gold)" } : undefined}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <Avatar id="scout" />
-              {!pro && <Lock size={14} />}
-            </div>
-            <div className="nm">{AGENTS.scout.name} <span className="chip gold" style={{ fontSize: 9 }}>PRO</span></div>
-            <div className="rl">Argues from {pro ? `your ${follows.length} source${follows.length === 1 ? "" : "s"}` : "sources you follow"}</div>
-            <div className="w">
-              {!pro
-                ? "locked on Free"
-                : market.live
-                  ? `${liveSources} source${liveSources === 1 ? "" : "s"} checked live`
-                  : `${relevantPosts.length} relevant post${relevantPosts.length === 1 ? "" : "s"} here`}
-            </div>
+          <div className="round-tabs" role="tablist" aria-label="Rounds">
+            {ROUND_TABS.map((t) => {
+              const has = rounds.some((r) => r.round === t.round);
+              return (
+                <button
+                  key={t.round}
+                  type="button"
+                  role="tab"
+                  aria-selected={viewRound === t.round}
+                  disabled={!has}
+                  onClick={() => setPicked(t.round === liveRound && status === "running" ? null : t.round)}
+                >
+                  {t.round} · {t.label}
+                  {status === "running" && liveRound === t.round && <span className="live-dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
           </div>
-        </div>
-
-        {!pro && (
-          <div className="upsell">
-            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <Users />
-              <div>
-                <b>Bring the voices you trust into the room.</b>
-                <div style={{ fontSize: 13.5 }}>Pro adds Scout, who argues from the subreddits and Substack newsletters you follow.</div>
-              </div>
-            </div>
-            <Link href="/following" className="btn btn-dark">See Following</Link>
+          <div className="args" role="tabpanel">
+            {viewing?.messages.map((m) => <Argument key={m.id} m={m} typing={active === m.id} />)}
           </div>
-        )}
-        {scoutHasNothing && (
-          <div className="upsell">
-            <div style={{ fontSize: 14 }}>
-              {market.live ? (
-                <>
-                  <b>You aren&apos;t following any sources yet.</b> Add a subreddit or Substack newsletter and Scout will read it
-                  here. Without one, Scout sits out and its weight goes back to the committee.
-                </>
-              ) : (
-                <>
-                  <b>None of your sources have posted about this market.</b> Scout will sit out and its weight goes back to the committee.
-                </>
-              )}
-            </div>
-            <Link href="/following" className="btn btn-ghost">Add sources</Link>
+          {status === "running" && !active && <div className="typing"><span className="dot" /> The committee is conferring…</div>}
+        </section>
+      )}
+
+      {result && <Breakdown result={result} />}
+
+      {/* ---------- Scout ---------- */}
+      {!pro ? (
+        <section className="scout-band" aria-label="Scout">
+          <Avatar id="scout" />
+          <div style={{ flex: "1 1 380px" }}>
+            <b>Bring the voices you trust into the room.</b> Pro adds Scout, who argues from the newsletters and Bluesky accounts you follow.
           </div>
-        )}
-
-        {status === "idle" && (
-          <p className="muted" style={{ textAlign: "center", padding: "30px 0 6px" }}>
-            Press <b>Convene the committee</b> to watch the debate stream in.
-          </p>
-        )}
-
-        {rounds.map((r) => (
-          <div key={r.round}>
-            <div className="round-head">
-              <span className="num">ROUND {r.round}</span>
-              <h3>{r.title}</h3>
-              <span className="muted" style={{ fontSize: 13.5 }}>{r.subtitle}</span>
-            </div>
-            {r.messages.map((m) => (
-              <Message key={m.id} m={m} typing={active === m.id} />
-            ))}
+          <Link href="/following" className="btn btn-dark">See Following</Link>
+        </section>
+      ) : scoutHasNothing ? (
+        <section className="scout-band" aria-label="Scout">
+          <Avatar id="scout" />
+          <div style={{ flex: "1 1 380px" }}>
+            {market.live ? (
+              <><b>You aren&apos;t following any sources yet.</b> Add a newsletter or Bluesky account and Scout will read it here. Without one, Scout sits out and its weight goes back to the committee.</>
+            ) : (
+              <><b>This practice market has no sample posts.</b> Scout sits out and its weight goes back to the committee.</>
+            )}
           </div>
-        ))}
+          {market.live && <Link href="/following" className="btn btn-ghost">Add sources</Link>}
+        </section>
+      ) : (
+        <section className="scout-band" aria-label="Scout">
+          <Avatar id="scout" />
+          <div style={{ flex: "1 1 380px" }}>
+            <b>Scout · your sources:</b>{" "}
+            {market.live
+              ? `when you convene the committee, Scout checks your ${follows.length} source${follows.length === 1 ? "" : "s"} for posts about this market.`
+              : `${relevantPosts.length} sample post${relevantPosts.length === 1 ? "" : "s"} on this practice market.`}
+          </div>
+          <Link href="/following" className="link-u" style={{ fontWeight: 600 }}>Manage sources</Link>
+        </section>
+      )}
 
-        {status === "running" && !active && rounds.length > 0 && (
-          <div className="typing"><span className="dot" /> The committee is conferring…</div>
-        )}
-        {error && <p className="err">{error}</p>}
-
-        {result && <Breakdown result={result} />}
+      {/* ---------- market context ---------- */}
+      <section style={{ marginTop: 36 }} aria-label="Market context">
+        <div className="eyebrow dim">Market context</div>
+        <h2 className="section-title" style={{ fontSize: 28 }}>What the committee read</h2>
+        {insights}
       </section>
 
       <div className="disclaimer">
-        <Link href="/" style={{ fontWeight: 600, color: "var(--ink)" }}>← Back to discover</Link>
-        <span>Probabilities are a guide, not a guarantee. Not financial advice. {market.live ? `Prices from ${market.platform}.` : "Demo data."}</span>
+        <Link href={market.live ? "/" : "/demo"} style={{ fontWeight: 600, color: "var(--ink)" }}>← {market.live ? "Back to discover" : "Back to practice markets"}</Link>
+        <span>Probabilities are a guide, not a guarantee. Not financial advice. {market.live ? `Prices from ${market.platform}.` : "Practice market: scripted, illustrative data."}</span>
       </div>
     </>
   );
 }
 
-function Message({ m, typing }: { m: DebateMessage; typing: boolean }) {
-  const a = AGENTS[m.agent];
-  const delta = m.previousProb !== undefined && m.prob !== undefined ? Math.round((m.prob - m.previousProb) * 100) : null;
+function NotConvened({ market }: { market: Market }) {
   return (
-    <div className={`msg ${m.kind} ${m.agent === "scout" ? "scout" : ""}`}>
-      <Avatar id={m.agent} />
-      <div>
-        <div className="who">
-          {a.name} <span className="rl">{a.role}</span>
-          {m.replyTo && (
-            <span className="reply"><Reply size={11} /> to {AGENTS[m.replyTo].name}</span>
-          )}
-        </div>
-        {m.headline && <h4>{m.headline}</h4>}
-        <p className={typing ? "cursor" : ""}>{m.text}</p>
-        {!typing && m.evidence && (
-          <div className="evs">
-            {m.evidence.map((e) => (
-              <span key={e} className="ev"><Check size={12} /> {e}</span>
-            ))}
-          </div>
-        )}
-        {!typing && m.citedPosts?.map((p) => (
-          <div key={p.text} className="post">
-            <div className="src">
-              <span className={`ic ${p.sourceId.split(":")[0]}`} style={{ width: 18, height: 18, borderRadius: 5, display: "grid", placeItems: "center", color: "#fff", fontSize: 10 }}>
-                {p.sourceId.startsWith("substack:") ? "S" : "r"}
-              </span>
-              <b>{p.author}</b> in {p.sourceId.split(":")[1]} · {p.ago} · {p.engagement}
-              <span className={`chip ${p.stance === "no" ? "" : "gold"}`} style={{ marginLeft: "auto", fontSize: 9 }}>{p.stance}</span>
-            </div>
-            {p.text}
-          </div>
-        ))}
+    <>
+      <div className="eyebrow">Committee call</div>
+      <div className="pct" style={{ color: "#8d86a3", marginTop: 8 }} aria-label="No call yet">––</div>
+      <p style={{ marginTop: 14 }}>
+        {market.live
+          ? "Four AI specialists read this week's news, the price history and the full resolution rules, cross-examine each other, then give one weighted call."
+          : "Watch four specialists argue this practice market, then give one weighted call."}
+      </p>
+      <div className="roster-mini" aria-hidden="true">
+        {CORE_AGENTS.map((id) => <Avatar key={id} id={id} />)}
       </div>
-      {m.prob !== undefined && (
-        <div className="call">
-          <div className="k">{m.kind === "revision" ? "REVISED" : "CALL"}</div>
-          <div className="v">{pct(m.prob)}</div>
-          {delta !== null && (
-            <div className="d" style={{ color: delta === 0 ? "var(--muted)" : delta > 0 ? "var(--teal)" : "var(--red)" }}>
-              {delta === 0 ? "held" : `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)} pts`}
-            </div>
-          )}
+    </>
+  );
+}
+
+function Progress({ step, elapsed, live }: { step: number; elapsed: number; live: boolean }) {
+  const steps = [
+    { t: "Reading the evidence", n: live ? "news, prices and rules" : "practice market" },
+    { t: "Opening reads", n: "four independent calls" },
+    { t: "Cross-examination", n: "each challenges another" },
+    { t: "Revised calls", n: "then one weighted call" },
+  ];
+  return (
+    <>
+      <div className="head">
+        <div className="eyebrow">Committee in session</div>
+        <span className="foot-note">{elapsed}s</span>
+      </div>
+      <h3 className="progress-title">{steps[step].t}…</h3>
+      <ol className="steps">
+        {steps.map((s, i) => (
+          <li key={s.t} className={i < step ? "done" : i === step ? "active" : ""} aria-current={i === step ? "step" : undefined}>
+            <i />
+            <span className="t">{s.t}</span>
+            <span className="n">{s.n}</span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+function Result({
+  shown,
+  market,
+  personalised,
+  fresh,
+  withoutSources,
+}: {
+  shown: ConsensusResult;
+  market: Market;
+  personalised: boolean;
+  fresh: boolean;
+  withoutSources?: number;
+}) {
+  return (
+    <>
+      <div className="head">
+        <div>
+          <div className="eyebrow">Committee call{fresh ? "" : " · scripted"}</div>
+          <div style={{ display: "flex", alignItems: "baseline", marginTop: 8, flexWrap: "wrap", gap: 6 }}>
+            <span className="pct">{pct(shown.prob)}</span>
+            <span className="lean">{shown.leaning}</span>
+          </div>
+        </div>
+        <div className="conf-inline">
+          <div className="k">Confidence</div>
+          <div className="v">{pct(shown.confidence)}</div>
+          <div className="n">{shown.spread <= 10 ? "agents mostly agree" : shown.spread <= 25 ? "some disagreement" : "agents split"}</div>
+        </div>
+      </div>
+      {personalised && withoutSources !== undefined && (
+        <div style={{ marginTop: 10 }}>
+          <span className="personal"><Star size={13} /> Personalised with your sources · committee alone said {pct(withoutSources)}</span>
         </div>
       )}
-    </div>
+      <div className="bar" role="img" aria-label={`Committee ${pct(shown.prob)}, crowd ${pct(market.marketProb)}`}>
+        <i style={{ width: pct(shown.prob) }} />
+        <span className="mk" style={{ left: pct(market.marketProb) }} data-l={`crowd ${pct(market.marketProb)}`} />
+      </div>
+      <p>{shown.summary}</p>
+    </>
+  );
+}
+
+type MoveRow = { agent: AgentId; open: number; rev: number };
+
+/** Each agent's opening read and revised call, from the streamed rounds. */
+function movementRows(rounds: RoundState[]): MoveRow[] {
+  const openings = rounds.find((r) => r.round === 1)?.messages.filter((m) => m.prob !== undefined) ?? [];
+  const revised = new Map((rounds.find((r) => r.round === 3)?.messages ?? []).map((m) => [m.agent, m.prob]));
+  return openings.map((m) => ({ agent: m.agent, open: m.prob!, rev: revised.get(m.agent) ?? m.prob! }));
+}
+
+function Movement({ rows, crowd }: { rows: MoveRow[]; crowd: number }) {
+  // Zoom the axis to the span of the numbers (in 10-pt steps): on a 0–100 scale a 3-pt move is invisible.
+  const all = [crowd, ...rows.flatMap((r) => [r.open, r.rev])];
+  const lo = Math.max(0, Math.floor((Math.min(...all) - 0.05) * 10) / 10);
+  const hi = Math.min(1, Math.ceil((Math.max(...all) + 0.05) * 10) / 10);
+  const at = (p: number) => `${((p - lo) / (hi - lo)) * 100}%`;
+  return (
+    <section className="card pad move" aria-label="Who moved, and how far">
+      <div className="section-head">
+        <h2 className="section-title" style={{ fontSize: 28, margin: 0 }}>Who moved, and how far</h2>
+        <span className="muted" style={{ fontSize: 13 }}>○ opening read · ● after cross-examination · │ crowd {pct(crowd)}</span>
+      </div>
+      <div className="move-rows">
+        {rows.map((r) => {
+          const color = AGENTS[r.agent].color;
+          return (
+            <div key={r.agent} className="move-row">
+              <div className="who">
+                <Avatar id={r.agent} />
+                <div><b>{AGENTS[r.agent].name}</b><span className="rl">{AGENTS[r.agent].role}</span></div>
+              </div>
+              <div className="track" aria-hidden="true">
+                <span className="axis" />
+                <span className="crowd-line" style={{ left: at(crowd) }} />
+                <span className="span" style={{ left: at(Math.min(r.open, r.rev)), width: `${(Math.abs(r.rev - r.open) / (hi - lo)) * 100}%`, background: color }} />
+                <span className="dot open" style={{ left: at(r.open), borderColor: color }} />
+                <span className="dot" style={{ left: at(r.rev), borderColor: color, background: color }} />
+              </div>
+              <div className="nums">{Math.round(r.open * 100)} → {Math.round(r.rev * 100)}</div>
+            </div>
+          );
+        })}
+        <div className="move-row move-scale" aria-hidden="true">
+          <span />
+          <div className="ends"><span>{pct(lo)}</span><span>{pct(hi)}</span></div>
+          <span />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Badge letter for a cited post, keyed by the platform prefix of its sourceId. */
+const SOURCE_GLYPH: Record<string, string> = { substack: "S", bluesky: "B", reddit: "r" };
+
+function Argument({ m, typing }: { m: DebateMessage; typing: boolean }) {
+  const [open, setOpen] = useState(false);
+  const a = AGENTS[m.agent];
+  const delta = m.previousProb !== undefined && m.prob !== undefined ? Math.round((m.prob - m.previousProb) * 100) : null;
+  const hasMore = m.text.length > 200 || !!m.evidence?.length || !!m.citedPosts?.length;
+  const expanded = open || typing;
+  return (
+    <article className={`arg ${m.kind} ${m.agent === "scout" ? "scout" : ""}`}>
+      <div className="top">
+        <div className="who">
+          <Avatar id={m.agent} />
+          <div>
+            {a.name}
+            <span className="rl">
+              {m.replyTo ? <><Reply size={11} /> challenges {AGENTS[m.replyTo].name}</> : a.role}
+            </span>
+          </div>
+        </div>
+        {m.prob !== undefined && (
+          <div className="num">
+            {pct(m.prob)}
+            {delta !== null && (
+              <span className="d" style={{ color: delta === 0 ? "var(--muted)" : delta > 0 ? "var(--teal)" : "var(--red)" }}>
+                {delta === 0 ? "held" : `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      {m.headline && <h4>{m.headline}</h4>}
+      <p className={`${typing ? "cursor" : ""} ${expanded ? "" : "clamp"}`}>{m.text}</p>
+      {expanded && !typing && m.evidence && m.evidence.length > 0 && (
+        <div className="evs">
+          {m.evidence.map((e) => (
+            <span key={e} className="ev"><Check size={12} /> {e}</span>
+          ))}
+        </div>
+      )}
+      {expanded && !typing && m.citedPosts?.map((p) => (
+        <div key={p.text} className="post">
+          <div className="src">
+            <span className={`ic ${p.sourceId.split(":")[0]}`} style={{ width: 18, height: 18, borderRadius: 5, display: "grid", placeItems: "center", color: "#fff", fontSize: 10 }} aria-hidden="true">
+              {SOURCE_GLYPH[p.sourceId.split(":")[0]] ?? "•"}
+            </span>
+            <b>{p.author}</b> in {p.sourceId.split(":")[1]} · {p.ago} · {p.engagement}
+            <span className={`chip ${p.stance === "no" ? "" : "gold"}`} style={{ marginLeft: "auto", fontSize: 9 }}>{p.stance}</span>
+          </div>
+          {p.text}
+        </div>
+      ))}
+      {!typing && hasMore && (
+        <button type="button" className="more" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? "Show less" : m.citedPosts?.length ? `Read the argument and ${m.citedPosts.length} post${m.citedPosts.length > 1 ? "s" : ""}` : "Read the full argument"}
+        </button>
+      )}
+    </article>
   );
 }
 
 function Breakdown({ result }: { result: ConsensusResult }) {
   return (
-    <div style={{ borderTop: "1px solid var(--line)", marginTop: 20, paddingTop: 22, animation: "rise .4s ease" }}>
-      <div className="round-head" style={{ marginTop: 0 }}>
-        <span className="num">VERDICT</span>
-        <h3>How the call was weighted</h3>
+    <section className="card pad" style={{ marginTop: 20 }} aria-label="How the call was weighted">
+      <div className="section-head">
+        <h2 className="section-title" style={{ fontSize: 24, margin: 0 }}>How the call was weighted</h2>
+        <span className="muted" style={{ fontSize: 13 }}>Final call = weighted average of revised calls</span>
       </div>
-      <div className="weights">
+      <div className="weights" style={{ marginTop: 16 }}>
         {result.weights.map((w) => (
           <div key={w.agent} className="wrow">
             <span><b>{AGENTS[w.agent].name}</b></span>
@@ -341,9 +482,9 @@ function Breakdown({ result }: { result: ConsensusResult }) {
           </div>
         </div>
       )}
-      <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>
-        Final call = weighted average of revised calls. Confidence drops as the agents&apos; numbers spread apart ({result.spread} pts here).
+      <p className="muted" style={{ fontSize: 13, marginTop: 14, marginBottom: 0 }}>
+        Confidence drops as the agents&apos; numbers spread apart ({result.spread} pts here).
       </p>
-    </div>
+    </section>
   );
 }

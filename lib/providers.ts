@@ -18,7 +18,17 @@ const KALSHI = "https://api.elections.kalshi.com/trade-api/v2";
 const LIVE_PREFIX = "pm-";
 const KALSHI_PREFIX = "ks-";
 const LIVE_LIMIT = 12;
+const LIVE_CANDIDATES = 100; // fetched by volume, then re-ranked down to LIVE_LIMIT
 const KALSHI_LIMIT = 6;
+
+// Feed ranking. Near-certain markets ("Will Jesus return before 2027?" at 1%) have nothing to debate,
+// so they're dropped; the rest are ranked by recent trading (damped, so one huge market can't swamp
+// the feed) times how open the question still is.
+const LONG_SHOT = 0.07;
+const debatable = (p: number) => p >= LONG_SHOT && p <= 1 - LONG_SHOT;
+/** 1 at a coin flip, 0 at certainty. */
+const contested = (p: number) => 1 - Math.abs(p - 0.5) * 2;
+const feedScore = (p: number, recentVolume: number) => Math.log10(1 + Math.max(0, recentVolume || 0)) * (0.1 + contested(p));
 const KALSHI_PAGES = 3; // the events list is unsorted, so rank the first 600 by volume
 const KALSHI_CACHE_MS = 5 * 60 * 1000;
 
@@ -77,7 +87,7 @@ const cents = (p: number) => `${Math.round(p * 100)}¢`;
 
 // ponytail: keyword guess, because Gamma's category field is unreliable. Upgrade: map event tags.
 const CATEGORY_RULES: [Category, RegExp][] = [
-  ["Politics", /\b(election|president|senate|house|congress|nominee|trump|vote|governor|party)\b/i],
+  ["Politics", /\b(elections?|president|presidential|senate|house|congress|nominee|nomination|primary|trump|vote|governor|party|republican|democratic|speaker|prime minister)\b/i],
   ["Economy", /\b(fed|rates?|inflation|recession|gdp|cpi|tariffs?|oil|bitcoin|stocks?|unemployment)\b/i],
   ["Technology", /\b(ai|openai|apple|google|nvidia|tesla|chips?|spacex)\b/i],
   ["Climate", /\b(climate|temperature|hurricane|earthquake|hottest)\b/i],
@@ -149,9 +159,16 @@ async function getJson<T>(url: string, revalidate = 60, cache: "next" | "none" =
 async function listLiveMarkets(): Promise<Market[]> {
   try {
     const rows = await getJson<GammaMarket[]>(
-      `${GAMMA}/markets?active=true&closed=false&order=volumeNum&ascending=false&limit=${LIVE_LIMIT}`,
+      `${GAMMA}/markets?active=true&closed=false&order=volumeNum&ascending=false&limit=${LIVE_CANDIDATES}`,
     );
-    return rows.flatMap((g) => toMarket(g) ?? []);
+    return rows
+      .flatMap((g) => {
+        const m = toMarket(g);
+        return m && debatable(m.marketProb) ? [{ m, score: feedScore(m.marketProb, g.volume1wk) }] : [];
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, LIVE_LIMIT)
+      .map(({ m }) => m);
   } catch (err) {
     console.error("[live] Polymarket list failed:", err);
     return [];
@@ -245,11 +262,12 @@ async function listKalshiMarkets(): Promise<Market[]> {
           const top = (e.markets ?? [])
             .filter((m) => m.market_type === "binary" && m.status === "active")
             .sort((a, b) => Number(b.volume_fp) - Number(a.volume_fp))[0];
-          return top ? [{ m: top, e }] : [];
+          const market = top && kalshiToMarket(top, e);
+          return market && debatable(market.marketProb) ? [{ market, score: feedScore(market.marketProb, Number(top.volume_24h_fp)) }] : [];
         })
-        .sort((a, b) => Number(b.m.volume_24h_fp) - Number(a.m.volume_24h_fp))
+        .sort((a, b) => b.score - a.score)
         .slice(0, KALSHI_LIMIT);
-      const markets = picks.flatMap(({ m, e }) => kalshiToMarket(m, e) ?? []);
+      const markets = picks.map(({ market }) => market);
       kalshiCache = { markets, expiresAt: Date.now() + KALSHI_CACHE_MS };
       return markets;
     } catch (err) {
@@ -263,11 +281,17 @@ async function listKalshiMarkets(): Promise<Market[]> {
   return kalshiRequest;
 }
 
-/** Feed order: live markets first, then the demo markets, which keep working offline. */
+/** The feed: live Polymarket and Kalshi markets only, interleaved by rank. Empty if both are down. */
 export async function listMarkets(): Promise<Market[]> {
   const [poly, kalshi] = await Promise.all([listLiveMarkets(), listKalshiMarkets()]);
-  return [...poly, ...kalshi, ...MARKETS];
+  // Each list is already ranked; alternate them so neither platform buries the other.
+  return Array.from({ length: Math.max(poly.length, kalshi.length) }, (_, i) => [poly[i], kalshi[i]])
+    .flat()
+    .filter((m): m is Market => !!m);
 }
+
+/** Scripted practice markets at /demo: they debate without the API or live data. */
+export const listDemoMarkets = (): Market[] => MARKETS;
 
 const KALSHI_TICKER = /^[A-Z0-9][A-Z0-9.\-]{0,99}$/i; // keeps the id from reaching other Kalshi paths
 
