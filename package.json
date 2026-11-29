@@ -2,7 +2,7 @@
   "name": "market-consensus",
   "version": "0.1.0",
   "private": true,
-  "description": "Multi-agent consensus framework for prediction markets — CS 4094 capstone",
+  "description": "Multi-agent consensus framework for prediction markets \u2014 CS 4094 capstone",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check:llm": "node --experimental-strip-types --no-warnings scripts/check-llm.mjs",
     "check": "node --experimental-strip-types --no-warnings scripts/check-reddit.mjs",
+    "check:forecast": "node --experimental-strip-types --no-warnings scripts/check-forecast.mjs",
     "check:stances": "node --experimental-test-module-mocks --no-warnings scripts/check-stances.mjs",
     "check:auth": "node --experimental-test-module-mocks --no-warnings scripts/check-auth.mjs",
     "check:calibration": "node --experimental-test-module-mocks --no-warnings scripts/check-calibration.mjs",

@@ -55,7 +55,10 @@ mock.module(new URL("lib/substack.ts", root).href, { namedExports: { substackPos
 mock.module(new URL("lib/bluesky.ts", root).href, { namedExports: { blueskyPosts: async () => [] } });
 let recorded = [];
 mock.module(new URL("lib/calibration.ts", root).href, {
-  namedExports: { recordCall: async (...args) => void recorded.push(args), currentWeights: async () => ({ quinn: 0.3, mara: 0.25, atlas: 0.25, rhea: 0.2 }) },
+  namedExports: {
+    recordCall: async (...args) => void recorded.push(args),
+    currentCalibration: async () => ({ weights: { quinn: 0.3, mara: 0.25, atlas: 0.25, rhea: 0.2 }, crowdWeight: 0.5, record: null, current: { method: "v2-logpool", resolved: 0, committeeBrier: null, crowdBrier: null, beatsCrowd: false } }),
+  },
 });
 
 // The route reads the plan and follows from the session; fake it. `sessionPro` is set per debate.

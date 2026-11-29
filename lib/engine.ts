@@ -1,4 +1,5 @@
 import { AGENTS, CORE_AGENTS } from "./agents";
+import { agreement, CROWD_PRIOR, degrootStep, logitMean, logPool } from "./forecast";
 import { postsForMarket } from "./sources";
 import type {
   AgentId,
@@ -17,9 +18,10 @@ import type {
  * A debate has three rounds, modelled on an investment committee:
  *   1. Opening reads   — every specialist states an independent probability + evidence.
  *   2. Cross-exam      — each specialist challenges one other specialist's weakest point.
- *   3. Revised calls   — challenged specialists update (or defend) their number.
- * The final forecast is a weighted average of revised calls; confidence falls as
- * the agents disagree more.
+ *   3. Revised calls   — challenged specialists move part of the way to the group (a DeGroot update).
+ * The revised calls are pooled in log-odds with learned weights, and that pooled call is pooled again with
+ * the crowd's price, which gets a weight learned from the track record (maths in lib/forecast.ts).
+ * Confidence is an agreement score that falls as the agents' calls spread apart.
  *
  * In mock mode the arguments come from the scripted takes in lib/markets.ts.
  * The structure (rounds, challenges, weighting) is the real framework — swapping
@@ -34,7 +36,10 @@ export interface DebateOptions {
   posts?: SourcePost[];
   /** Core-agent weights learned from the track record (lib/calibration.ts). Defaults to the priors in lib/agents.ts. */
   weights?: Partial<Record<AgentId, number>>;
+  /** Weight of the crowd's price in the final call, learned from the track record. Defaults to CROWD_PRIOR. */
+  crowdWeight?: number;
 }
+
 
 export interface DebateScript {
   rounds: { round: Round; title: string; subtitle: string; messages: DebateMessage[] }[];
@@ -139,7 +144,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
 
   // ---------- Round 3: revised calls ----------
   const participating = Object.keys(probs) as AgentId[];
-  const mean = participating.reduce((s, a) => s + probs[a]!, 0) / participating.length;
+  const mean = logitMean(participating.map((a) => probs[a]!));
   const revised: Partial<Record<AgentId, number>> = { ...probs };
 
   const revisions: DebateMessage[] = participating.filter((id) => id !== "scout").map((id) => {
@@ -149,7 +154,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
     let text: string;
     if (challenger) {
       const pull = challenger === "scout" ? 0.3 : 0.4;
-      after = round2(before + (mean - before) * pull);
+      after = round2(degrootStep(before, mean, pull));
       const delta = Math.round((after - before) * 100);
       if (Math.abs(delta) < 1) {
         text = `${AGENTS[challenger].name}'s challenge doesn't change my evidence. Holding at ${pct(before)}.`;
@@ -164,7 +169,7 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
     return { id: `r3-${id}`, agent: id, round: 3, kind: "revision", text, prob: after, previousProb: before };
   });
 
-  const consensus = aggregate(market, revised, scoutActive ? { ...revised, scout: undefined } : undefined, opts.weights);
+  const consensus = aggregate(market, revised, scoutActive ? { ...revised, scout: undefined } : undefined, opts.weights, opts.crowdWeight ?? CROWD_PRIOR);
 
   return {
     rounds: [
@@ -176,54 +181,63 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
   };
 }
 
+/** The agents' calls pooled in log-odds with their weights (lib/forecast.ts: logPool). */
 function weighted(probs: Partial<Record<AgentId, number>>, learned: Partial<Record<AgentId, number>> = {}) {
   const ids = (Object.keys(probs) as AgentId[]).filter((a) => probs[a] !== undefined);
   const w = (a: AgentId) => learned[a] ?? AGENTS[a].weight;
   const total = ids.reduce((s, a) => s + w(a), 0);
   const weights = ids.map((a) => ({ agent: a, weight: w(a) / total, prob: probs[a]! }));
-  const prob = weights.reduce((s, w) => s + w.weight * w.prob, 0);
+  const prob = logPool(weights.map((x) => ({ p: x.prob, w: x.weight })));
   return { prob, weights };
 }
 
+/** The committee's pooled call combined with the crowd's price, again in log-odds. */
+const anchor = (committee: number, crowd: number, crowdWeight: number) =>
+  logPool([{ p: committee, w: 1 - crowdWeight }, { p: crowd, w: crowdWeight }]);
+
 /** A plain-English reading of a live call: where it sits against the crowd, and how much the agents agree. */
-function describeCall(prob: number, crowd: number, spread: number): string {
+function describeCall(prob: number, crowd: number, spread: number, committee: number, crowdWeight: number): string {
   const edge = Math.round((prob - crowd) * 100);
   const vsCrowd =
     Math.abs(edge) < 2
-      ? `The committee lands where the crowd is, at ${Math.round(prob * 100)}%.`
-      : `The committee is ${Math.abs(edge)} point${Math.abs(edge) === 1 ? "" : "s"} ${edge > 0 ? "more" : "less"} confident than the crowd that this happens.`;
-  const agreement =
+      ? `The call lands where the crowd is, at ${pct(prob)}.`
+      : `The call is ${Math.abs(edge)} point${Math.abs(edge) === 1 ? "" : "s"} ${edge > 0 ? "more" : "less"} confident than the crowd that this happens.`;
+  const how = `On their own the specialists say ${pct(committee)}; the crowd's price gets ${Math.round(crowdWeight * 100)}% of the weight, which shifts as resolved markets show whether the committee or the crowd scores better.`;
+  const agreementText =
     spread <= 10
-      ? `Its specialists ended within ${spread} points of each other, so treat this as a fairly firm read.`
+      ? `They ended within ${spread} points of each other.`
       : spread <= 25
-        ? `Its specialists ended ${spread} points apart, so there is real disagreement behind the number.`
-        : `Its specialists ended ${spread} points apart: read the debate before trusting the average.`;
-  return `${vsCrowd} ${agreement}`;
+        ? `They ended ${spread} points apart, so there is real disagreement behind the number.`
+        : `They ended ${spread} points apart: read the debate before trusting the call.`;
+  return `${vsCrowd} ${how} ${agreementText}`;
 }
 
 function aggregate(
   market: Market,
   probs: Partial<Record<AgentId, number>>,
-  withoutSources?: Partial<Record<AgentId, number>>,
-  learned?: Partial<Record<AgentId, number>>,
+  withoutSources: Partial<Record<AgentId, number>> | undefined,
+  learned: Partial<Record<AgentId, number>> | undefined,
+  crowdWeight: number,
 ): ConsensusResult {
-  const { prob, weights } = weighted(probs, learned);
+  const { prob: committee, weights } = weighted(probs, learned);
+  const prob = anchor(committee, market.marketProb, crowdWeight);
   const ps = weights.map((w) => w.prob);
-  const m = ps.reduce((s, p) => s + p, 0) / ps.length;
-  const sd = Math.sqrt(ps.reduce((s, p) => s + (p - m) ** 2, 0) / ps.length);
-  const confidence = clamp(0.95 - sd * 3.2, 0.45, 0.93);
+  const spread = Math.round((Math.max(...ps) - Math.min(...ps)) * 100);
   const result: ConsensusResult = {
     prob: round2(prob),
-    confidence: round2(confidence),
+    confidence: round2(agreement(ps)),
     leaning: leaningLabel(prob),
     edge: Math.round((prob - market.marketProb) * 100),
-    spread: Math.round((Math.max(...ps) - Math.min(...ps)) * 100),
+    spread,
     weights,
+    // The four specialists alone: without Scout (whose number depends on the viewer) and before the crowd anchor.
+    committeeProb: round2(withoutSources ? weighted(withoutSources, learned).prob : committee),
+    crowdWeight: round2(crowdWeight),
     // Live markets have no scripted summary, so say what the numbers mean.
-    summary: market.live ? describeCall(prob, market.marketProb, Math.round((Math.max(...ps) - Math.min(...ps)) * 100)) : market.summary,
+    summary: market.live ? describeCall(prob, market.marketProb, spread, committee, crowdWeight) : market.summary,
   };
   if (withoutSources) {
-    const base = weighted(withoutSources, learned).prob;
+    const base = anchor(weighted(withoutSources, learned).prob, market.marketProb, crowdWeight);
     result.withoutSourcesProb = round2(base);
     const diff = Math.round((prob - base) * 100);
     if (diff !== 0) {

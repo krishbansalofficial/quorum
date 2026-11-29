@@ -99,6 +99,30 @@ export default async function CalibrationPage() {
         {r.weights.n === 0 ? "No resolved call has per-agent numbers yet, so these are the starting weights." : `Learned from ${r.weights.n} resolved call${r.weights.n === 1 ? "" : "s"}.`}
       </p>
 
+      <h2 style={{ fontSize: 26, marginTop: 36 }}>How much the crowd counts</h2>
+      <p className="muted" style={{ marginTop: 6 }}>
+        The specialists&apos; pooled call is combined with the crowd&apos;s price in log-odds. The crowd started with {pct(r.crowd.prior)} of
+        the weight; the record moves it toward whichever scores better, with the start counting as {PRIOR_STRENGTH} resolved markets.
+      </p>
+      <div className="stats" style={{ marginTop: 14 }}>
+        <div className="stat"><div className="k">Crowd&apos;s weight now</div><div className="v">{pct(r.crowd.used)}</div></div>
+        <div className="stat"><div className="k">Record alone says</div><div className="v">{r.crowd.fromRecord === null ? "—" : pct(r.crowd.fromRecord)}</div></div>
+        <div className="stat"><div className="k">Resolved markets</div><div className="v">{r.crowd.n}</div></div>
+      </div>
+
+      <h2 style={{ fontSize: 26, marginTop: 36 }}>By method version</h2>
+      <p className="muted" style={{ marginTop: 6 }}>Calls made with different maths are scored separately, so a change in method can be judged on its own results.</p>
+      <div className="src-list" style={{ marginTop: 14 }}>
+        {r.byMethod.map((m) => (
+          <div key={m.method} className="src-item" style={{ display: "block" }}>
+            <b style={{ fontFamily: "var(--mono)" }}>{m.method}</b>
+            <div className="muted" style={{ fontSize: 13 }}>
+              {m.resolved} resolved · committee Brier {fmt(m.committeeBrier)} · crowd Brier {fmt(m.crowdBrier)}
+            </div>
+          </div>
+        ))}
+      </div>
+
       <h2 style={{ fontSize: 26, marginTop: 36 }}>Resolved</h2>
       <div className="src-list" style={{ marginTop: 14 }}>
         {r.resolved.length === 0 && <p className="muted" style={{ margin: 0 }}>No logged market has resolved yet. Scores appear here once one does.</p>}

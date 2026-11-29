@@ -36,7 +36,7 @@ export const MARKETS: Market[] = [
         body:
           "The last three inflation prints lowered the six-month annualised core trend. Futures price about 68% today, but comparable soft-landing windows historically drifted toward 75% by the meeting.",
         evidence: ["Core PCE trend: 2.4%", "Futures-implied: 68%", "3 consecutive softer prints"],
-        challenge: { to: "atlas", text: "Atlas, 'meeting-by-meeting' is boilerplate — they said the same thing before every cut in the last cycle. What specifically makes December different?" },
+        challenge: { to: "atlas", text: "Barbara, 'meeting-by-meeting' is boilerplate — they said the same thing before every cut in the last cycle. What specifically makes December different?" },
       },
       mara: {
         prob: 0.72,
@@ -44,7 +44,7 @@ export const MARKETS: Market[] = [
         body:
           "Recent speeches have shifted from restrictive-language defaults toward a more balanced view of employment risks. The change is subtle but consistent across the latest communication cycle.",
         evidence: ["4 balanced speeches", "Hiring plans cooling", "No new inflation shock"],
-        challenge: { to: "rhea", text: "Rhea, you keep calling the downside 'visible', but the news flow has been one-directional for six weeks. Isn't the bigger risk under-reacting?" },
+        challenge: { to: "rhea", text: "Glenn, you keep calling the downside 'visible', but the news flow has been one-directional for six weeks. Isn't the bigger risk under-reacting?" },
       },
       atlas: {
         prob: 0.64,
@@ -52,7 +52,7 @@ export const MARKETS: Market[] = [
         body:
           "A December move is plausible, but the Fed has emphasised meeting-by-meeting optionality. One upside inflation surprise in November could push the decision into January.",
         evidence: ["Meeting-by-meeting guidance", "Services inflation sticky", "January remains live"],
-        challenge: { to: "quinn", text: "Quinn, your analogues are all soft landings. If November CPI surprises up, which of those historical windows still holds?" },
+        challenge: { to: "quinn", text: "Gilbert, your analogues are all soft landings. If November CPI surprises up, which of those historical windows still holds?" },
       },
       rhea: {
         prob: 0.69,
@@ -60,7 +60,7 @@ export const MARKETS: Market[] = [
         body:
           "At current prices the crowd isn't overpaying for the cut. My concern is concentration: every bullish argument here rests on one more soft inflation print.",
         evidence: ["Single-point-of-failure: Nov CPI", "No binary catalyst this week", "Price inside model range"],
-        challenge: { to: "mara", text: "Mara, 'balanced speeches' is a soft signal. How many of those officials actually vote this year?" },
+        challenge: { to: "mara", text: "Ida, 'balanced speeches' is a soft signal. How many of those officials actually vote this year?" },
       },
     },
   },
@@ -92,7 +92,7 @@ export const MARKETS: Market[] = [
         body:
           "This market has spiked on ceasefire headlines at least six times this year and given back every gain. Fading those spikes has been the right trade each time.",
         evidence: ["6 rumour spikes, 0 conversions", "Avg spike: +7 pts", "11 weeks to resolution"],
-        challenge: { to: "mara", text: "Mara, you're flagging new back-channel reports — we've seen that headline every month. What's different in the sourcing this time?" },
+        challenge: { to: "mara", text: "Ida, you're flagging new back-channel reports — we've seen that headline every month. What's different in the sourcing this time?" },
       },
       mara: {
         prob: 0.3,
@@ -100,7 +100,7 @@ export const MARKETS: Market[] = [
         body:
           "Several outlets report renewed mediator contact and softer rhetoric from both capitals. That doesn't mean a deal, but the tone is warmer than in August.",
         evidence: ["Mediator contact reported", "Softer official rhetoric", "Winter pressure building"],
-        challenge: { to: "atlas", text: "Atlas, winter has forced pauses before. Why rule out a limited truce turning into a 30-day general one?" },
+        challenge: { to: "atlas", text: "Barbara, winter has forced pauses before. Why rule out a limited truce turning into a 30-day general one?" },
       },
       atlas: {
         prob: 0.22,
@@ -108,7 +108,7 @@ export const MARKETS: Market[] = [
         body:
           "A YES needs both governments to publicly agree to a general 30-day ceasefire. Partial truces — energy infrastructure, prisoner exchanges — don't count, and those are the likelier outcomes.",
         evidence: ["Partial truces don't resolve YES", "Both parties must agree publicly", "No framework text exists"],
-        challenge: { to: "rhea", text: "Rhea, you're anchoring near the crowd. Did you discount for how strict the resolution criteria are?" },
+        challenge: { to: "rhea", text: "Glenn, you're anchoring near the crowd. Did you discount for how strict the resolution criteria are?" },
       },
       rhea: {
         prob: 0.25,
@@ -116,7 +116,7 @@ export const MARKETS: Market[] = [
         body:
           "Agreements in long wars often arrive suddenly. I'd stay below the crowd, but not by much — the tail risk of a surprise announcement is real.",
         evidence: ["Sudden-deal tail risk", "Crowd over-reacts to headlines", "Short window"],
-        challenge: { to: "quinn", text: "Quinn, 'zero conversions' is a small sample. Past rumours failing doesn't make the next one impossible." },
+        challenge: { to: "quinn", text: "Gilbert, 'zero conversions' is a small sample. Past rumours failing doesn't make the next one impossible." },
       },
     },
   },
@@ -148,7 +148,7 @@ export const MARKETS: Market[] = [
         body:
           "Year-to-date anomalies are within a few hundredths of a degree of the record, and late-year months have run warm in El Niño onset years.",
         evidence: ["YTD gap: ~0.03°C", "Warm Q4 in onset years", "Long-run trend +0.2°C/decade"],
-        challenge: { to: "atlas", text: "Atlas, the dataset point cuts both ways — GISTEMP has historically run warmer than some others. Doesn't that help YES?" },
+        challenge: { to: "atlas", text: "Barbara, the dataset point cuts both ways — GISTEMP has historically run warmer than some others. Doesn't that help YES?" },
       },
       mara: {
         prob: 0.7,
@@ -156,7 +156,7 @@ export const MARKETS: Market[] = [
         body:
           "Agency outlooks have moved toward El Niño conditions, and September brought several regional records. Coverage is starting to call it a 'likely record'.",
         evidence: ["ENSO outlook upgraded", "Regional September records", "Media consensus forming"],
-        challenge: { to: "rhea", text: "Rhea, you keep warning about a cool December, but the outlooks lean warm. What's driving your caution?" },
+        challenge: { to: "rhea", text: "Glenn, you keep warning about a cool December, but the outlooks lean warm. What's driving your caution?" },
       },
       atlas: {
         prob: 0.63,
@@ -164,7 +164,7 @@ export const MARKETS: Market[] = [
         body:
           "This market resolves on GISTEMP specifically. Close calls can differ by dataset, and revisions in the January release occasionally reorder near-tied years.",
         evidence: ["Resolves on GISTEMP only", "Near-ties get revised", "Margin < measurement noise"],
-        challenge: { to: "quinn", text: "Quinn, 0.03°C is inside the uncertainty band. Your trend argument assumes the noise breaks your way." },
+        challenge: { to: "quinn", text: "Gilbert, 0.03°C is inside the uncertainty band. Your trend argument assumes the noise breaks your way." },
       },
       rhea: {
         prob: 0.66,
@@ -172,7 +172,7 @@ export const MARKETS: Market[] = [
         body:
           "Three months is a long time for a margin this thin. A single cool month can erase the gap, so I'd hold slightly above the crowd rather than chase it.",
         evidence: ["3 months remaining", "Thin margin", "One cool month flips it"],
-        challenge: { to: "mara", text: "Mara, media saying 'likely record' isn't evidence — it's the same data repackaged. Don't double count it." },
+        challenge: { to: "mara", text: "Ida, media saying 'likely record' isn't evidence — it's the same data repackaged. Don't double count it." },
       },
     },
   },
@@ -204,7 +204,7 @@ export const MARKETS: Market[] = [
         body:
           "Under GDPR, the first major fines arrived well over a year after rules took effect. Formal proceedings typically run multiple quarters from opening to decision.",
         evidence: ["GDPR first major fine: ~18 months", "Avg proceeding: 3+ quarters", "No open formal cases reported"],
-        challenge: { to: "mara", text: "Mara, 'pressure to show teeth' was also the story for GDPR in 2018. It didn't speed anything up." },
+        challenge: { to: "mara", text: "Ida, 'pressure to show teeth' was also the story for GDPR in 2018. It didn't speed anything up." },
       },
       mara: {
         prob: 0.44,
@@ -212,7 +212,7 @@ export const MARKETS: Market[] = [
         body:
           "Officials have publicly hinted that early enforcement is coming, and civil-society groups have filed complaints. A symbolic first decision would be politically useful.",
         evidence: ["Public hints from officials", "Formal complaints filed", "Symbolic-case incentive"],
-        challenge: { to: "atlas", text: "Atlas, a national authority could move faster than Brussels. Are you only counting Commission actions?" },
+        challenge: { to: "atlas", text: "Barbara, a national authority could move faster than Brussels. Are you only counting Commission actions?" },
       },
       atlas: {
         prob: 0.35,
@@ -220,7 +220,7 @@ export const MARKETS: Market[] = [
         body:
           "Most enforcement powers over general-purpose models phase in over time, and the Commission has prioritised codes of practice. A fine requires a full procedure with right of reply.",
         evidence: ["Phased enforcement powers", "Codes-of-practice first", "Right of reply adds months"],
-        challenge: { to: "quinn", text: "Quinn, the GDPR analogy is imperfect — the AI Office is centralised, which can be faster than 27 regulators." },
+        challenge: { to: "quinn", text: "Gilbert, the GDPR analogy is imperfect — the AI Office is centralised, which can be faster than 27 regulators." },
       },
       rhea: {
         prob: 0.4,
@@ -228,7 +228,7 @@ export const MARKETS: Market[] = [
         body:
           "A small national decision might technically satisfy resolution, which adds YES tail risk. Still, nothing in the pipeline looks close.",
         evidence: ["Resolution includes national actions", "Ambiguous 'major' threshold", "Empty visible pipeline"],
-        challenge: { to: "atlas", text: "Atlas, you're ignoring that any national authority counts. One small decision anywhere resolves YES." },
+        challenge: { to: "atlas", text: "Barbara, you're ignoring that any national authority counts. One small decision anywhere resolves YES." },
       },
     },
   },

@@ -1,6 +1,7 @@
 import { AGENTS, CORE_AGENTS } from "./agents";
 import { parseJson } from "./json";
 import { withLiveContext } from "./providers";
+import type { TrackRecord } from "./calibration";
 import type { AgentId, AgentTake, Market, SourcePost } from "./types";
 
 /**
@@ -52,13 +53,46 @@ async function callClaude(system: string, user: string): Promise<string> {
 // Models assume it's still their training cutoff unless told the date.
 const today = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
-const marketContext = (m: Market) =>
-  `Today's date: ${today()}. Your training data is older than this, so trust the evidence below over what you remember.\nMarket: ${m.question}\nResolution: ${m.description}${m.extraRules ? `\nResolution details: ${m.extraRules}` : ""}\nCrowd price for YES: ${Math.round(m.marketProb * 100)}%\nResolves: ${m.resolves}\nSignals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}${m.liveContext ? `\n${m.liveContext}` : ""}`;
+/** Each specialist's job, on top of its role description in lib/agents.ts. */
+const TASK: Record<CoreId, string> = {
+  quinn: "Start from the crowd's price. Move away from it only for a quantitative reason in your briefing, and say which one.",
+  mara: "Weigh each headline by its recency weight. Say whether anything genuinely new has happened that the price may not reflect yet; repeated coverage of old news is not new information.",
+  atlas:
+    "First name a reference class of similar past situations and estimate its base rate. Then adjust for this case's specifics and the exact resolution rules. One of your evidence items must be \"Base rate: N%\".",
+  rhea: "Use the committee's track record below. If it has leaned one way against the crowd and been wrong, correct for that bias. Without a specific reason to differ, stay close to the crowd.",
+};
+
+/** What every specialist knows, then the briefing only this one reads (built in lib/providers.ts). */
+const marketContext = (m: Market, id: CoreId) =>
+  [
+    `Today's date: ${today()}. Your training data is older than this, so trust the evidence below over what you remember.`,
+    `Market: ${m.question}`,
+    `What resolves it: ${m.description.length > 400 ? `${m.description.slice(0, 400)}…` : m.description}`,
+    `Crowd price for YES: ${Math.round(m.marketProb * 100)}%`,
+    "",
+    `Your briefing (the other specialists have their own):`,
+    m.briefs?.[id] ?? "No briefing could be built; reason from the question and the price.",
+  ].join("\n");
+
+/** Glenn's briefing: the committee's habits and scores so far (lib/calibration.ts trackRecord). */
+function recordBrief(r: TrackRecord | null): string {
+  if (!r || r.markets === 0) return "Track record: nothing has been logged yet, so there is no evidence of a bias either way.";
+  const lines = [
+    `Track record: the committee has called ${r.markets} live markets.`,
+    r.meanEdge !== null && r.shareBelowCrowd !== null
+      ? `On average it sat ${Math.abs(r.meanEdge)} points ${r.meanEdge < 0 ? "below" : "above"} the crowd, and below the crowd on ${Math.round(r.shareBelowCrowd * 100)}% of markets.`
+      : "",
+    r.resolved > 0 && r.committeeBrier !== null && r.crowdBrier !== null
+      ? `On the ${r.resolved} that have resolved, its Brier score is ${r.committeeBrier.toFixed(3)} against the crowd's ${r.crowdBrier.toFixed(3)} (lower is better; always saying 50% scores 0.250). It was below the crowd on ${r.missedYes} market${r.missedYes === 1 ? "" : "s"} that then resolved YES.`
+      : "None has resolved yet.",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
 
 async function opening(m: Market, id: CoreId) {
   const a = AGENTS[id];
-  const system = `You are ${a.name}, the ${a.role} on a prediction-market analysis committee. ${a.brief} Write for casual readers with no finance background: plain English, no jargon, at most 3 sentences. Reply with exactly one valid JSON object, with double-quoted keys and strings, no markdown, no code fences, and no text before or after it.`;
-  const user = `${marketContext(m)}\n\nGive your independent read. JSON shape: {"headline": string (max 8 words), "body": string, "prob": number between 0 and 1, "evidence": [3 short strings, max 5 words each]}`;
+  const system = `You are ${a.name}, the ${a.role} on a prediction-market analysis committee. ${a.brief} ${TASK[id]} Write for casual readers with no finance background: plain English, no jargon, at most 3 sentences. Reply with exactly one valid JSON object, with double-quoted keys and strings, no markdown, no code fences, and no text before or after it.`;
+  const user = `${marketContext(m, id)}\n\nGive your independent read. JSON shape: {"headline": string (max 8 words), "body": string, "prob": number between 0 and 1, "evidence": [3 short strings, max 5 words each]}`;
   const out = parseJson<Omit<AgentTake, "challenge">>(await callClaude(system, user));
   const prob = Number(out.prob);
   if (!Number.isFinite(prob)) throw new Error(`${a.name} replied without a usable probability`);
@@ -74,19 +108,20 @@ async function challenge(m: Market, id: CoreId, openings: Record<CoreId, Omit<Ag
     .map((o) => `${o} (${AGENTS[o].name}, ${AGENTS[o].role}) said ${Math.round(openings[o as CoreId].prob * 100)}%: ${openings[o as CoreId].body}`)
     .join("\n");
   const system = `You are ${a.name}, the ${a.role}. You are cross-examining colleagues. Be pointed but fair, one or two sentences, address them by name. Reply with exactly one valid JSON object, with double-quoted keys and strings, no markdown, no code fences, and no text before or after it.`;
-  const user = `${marketContext(m)}\n\nYour read: ${openings[id].body}\n\nColleagues:\n${others}\n\nPick the colleague whose argument is weakest and challenge it. JSON: {"to": one of ${JSON.stringify(CORE_AGENTS.filter((o) => o !== id))}, "text": string}`;
+  const user = `${marketContext(m, id)}\n\nYour read: ${openings[id].body}\n\nColleagues:\n${others}\n\nPick the colleague whose argument is weakest and challenge it. JSON: {"to": one of ${JSON.stringify(CORE_AGENTS.filter((o) => o !== id))}, "text": string}`;
   const out = parseJson<{ to: AgentId; text: string }>(await callClaude(system, user));
   if (!CORE_AGENTS.includes(out.to) || out.to === id) throw new Error(`${a.name} challenged an invalid colleague: ${out.to}`);
   return { to: out.to, text: String(out.text ?? "") };
 }
 
-/** Returns a copy of the market whose agent takes were written by the LLM. */
-export async function withLiveTakes(m: Market): Promise<Market> {
+/** Returns a copy of the market whose agent takes were written by the LLM, each from its own briefing. */
+export async function withLiveTakes(m: Market, record: TrackRecord | null = null): Promise<Market> {
   // Demo markets always debate on their scripted takes: free, instant, and the fallback when the API is down.
   if (!m.live) return m;
   if (provider !== "anthropic") throw new Error("Live markets need LLM_PROVIDER=anthropic and an ANTHROPIC_API_KEY.");
   try {
-    const live = await withLiveContext(m);
+    const withData = await withLiveContext(m);
+    const live = { ...withData, briefs: { ...withData.briefs, rhea: [withData.briefs?.rhea, recordBrief(record)].filter(Boolean).join("\n") } };
     const ids = CORE_AGENTS as CoreId[];
     const ops = await Promise.all(ids.map((id) => opening(live, id)));
     const openings = Object.fromEntries(ids.map((id, i) => [id, ops[i]])) as Record<CoreId, Omit<AgentTake, "challenge">>;

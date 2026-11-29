@@ -74,7 +74,7 @@ assert.deepEqual(w.used, PRIOR);
 // The report carries them.
 assert.deepEqual(r.weights.used, PRIOR, "report with no agent data uses priors");
 
-// Quinn is always right-ish, Rhea always wrong-ish: Quinn gains weight, Rhea loses it.
+// Gilbert is always right-ish, Glenn always wrong-ish: Gilbert gains weight, Glenn loses it.
 const good = (o) => (o ? 0.9 : 0.1), bad = (o) => (o ? 0.3 : 0.7);
 const history = Array.from({ length: 10 }, (_, i) => {
   const o = i % 2;

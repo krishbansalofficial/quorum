@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Arrow, Bars, Doc, Spark, Users } from "@/components/Icons";
+import { Arrow, Bars, Doc, Users } from "@/components/Icons";
 import { MarketFeed } from "@/components/MarketFeed";
 import { baselineConsensus } from "@/lib/engine";
 import { listMarkets } from "@/lib/providers";
@@ -14,9 +14,8 @@ export default async function Discover() {
   return (
     <>
       <section style={{ padding: "64px 0 48px" }}>
-        <span className="chip" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Spark size={12} /> The clearer way in</span>
         <h1 className="display" style={{ marginTop: 18 }}>
-          Know the signal.<br /><span className="accent">Skip the noise.</span>
+          Prediction markets,<br /><span className="accent">debated.</span>
         </h1>
         <p className="lede" style={{ marginTop: 24 }}>
           Market Consensus turns live prediction markets into a short, readable debate between AI specialists —
@@ -56,7 +55,7 @@ export default async function Discover() {
       <section style={{ borderTop: "1px solid var(--line)", marginTop: 56, paddingTop: 44 }} className="grid-2">
         <div>
           <div className="eyebrow">The short read</div>
-          <h2 className="section-title">Research depth, without the research project.</h2>
+          <h2 className="section-title">How a call is made</h2>
           <p className="muted" style={{ fontSize: 16 }}>
             One AI agent on its own can hallucinate or fixate. We make specialists argue first, then weight what survives.
           </p>

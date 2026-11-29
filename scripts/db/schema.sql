@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS calibration_calls (
 ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS model TEXT;
 ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS confidence DOUBLE PRECISION CHECK (confidence >= 0 AND confidence <= 1);
 ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS agents JSONB;
+-- method: which version of the maths made the call (lib/forecast.ts METHOD_VERSION); empty = v1-linear.
+-- committee_alone: the specialists' pooled call before the crowd anchor (v2+).
+ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS method TEXT;
+ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS committee_alone DOUBLE PRECISION CHECK (committee_alone >= 0 AND committee_alone <= 1);
 
 CREATE INDEX IF NOT EXISTS calibration_calls_market_id_idx
   ON calibration_calls (market_id);

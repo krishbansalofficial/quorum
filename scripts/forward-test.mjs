@@ -36,8 +36,13 @@ if (by && !/^\d{4}-\d{2}-\d{2}$/.test(by)) throw new Error("--by takes a date li
 const yearEnd = by ? new Date(`${by}T23:59:59Z`) : new Date(Date.UTC(now.getUTCFullYear(), 11, 31, 23, 59, 59));
 // ponytail: keyword filter for sports and near-certain prices. Near-0/1 markets score well for everyone
 // and hide differences between methods. Upgrade: use each platform's category tags.
-const SPORTS = /\b(vs\.?|o\/u|spread|nfl|nba|mlb|nhl|ncaa|premier league|uefa|ufc|grand prix|exact score|win on \d{4}-\d{2}-\d{2})\b/i;
-const usable = (q, p) => !SPORTS.test(q) && p >= 0.05 && p <= 0.95;
+const SPORTS = /\b(vs\.?|o\/u|spread|nfl|nba|mlb|nhl|ncaa|premier league|uefa|ufc|grand prix|exact score|win on \d{4}-\d{2}-\d{2}|college football|regular season|major|esports?|counter-strike|league of legends)\b/i;
+// Crypto price paths are close to a coin flip the agents can't read, so they add noise, not signal.
+const CRYPTO = /\b(bitcoin|btc|ethereum|eth|solana|sol|xrp|dogecoin)\b/i;
+// Markets closing within two days are usually decided already, and the agents can read the answer in the news.
+const MIN_DAYS = 2;
+const soonest = new Date(now.getTime() + MIN_DAYS * 86400000);
+const usable = (q, p) => !SPORTS.test(q) && !CRYPTO.test(q) && p >= 0.05 && p <= 0.95;
 
 /**
  * One market per event: strike ladders ("BTC above $60k / $61k / ...") settle together on one price,
@@ -59,7 +64,7 @@ async function json(url) {
 }
 
 async function polymarketIds() {
-  const url = `https://gamma-api.polymarket.com/markets?active=true&closed=false&end_date_min=${now.toISOString()}&end_date_max=${yearEnd.toISOString()}&order=volumeNum&ascending=false&limit=100`;
+  const url = `https://gamma-api.polymarket.com/markets?active=true&closed=false&end_date_min=${soonest.toISOString()}&end_date_max=${yearEnd.toISOString()}&order=volumeNum&ascending=false&limit=100`;
   const price = (g) => Number(JSON.parse(g.outcomePrices ?? "[]")[0]);
   const rows = (await json(url)).filter((g) => usable(g.question, price(g)));
   return onePerEvent(rows, (g) => g.events?.[0]?.id ?? g.id, price).map((g) => `pm-${g.id}`);
@@ -67,7 +72,7 @@ async function polymarketIds() {
 
 async function kalshiIds() {
   const ts = (d) => Math.floor(d.getTime() / 1000);
-  const url = `https://api.elections.kalshi.com/trade-api/v2/markets?status=open&min_close_ts=${ts(now)}&max_close_ts=${ts(yearEnd)}&mve_filter=exclude&limit=1000`; // without the filter, parlays fill the page
+  const url = `https://api.elections.kalshi.com/trade-api/v2/markets?status=open&min_close_ts=${ts(soonest)}&max_close_ts=${ts(yearEnd)}&mve_filter=exclude&limit=1000`; // without the filter, parlays fill the page
   const { markets } = await json(url);
   const price = (m) => Number(m.last_price_dollars);
   const rows = markets
@@ -79,7 +84,16 @@ async function kalshiIds() {
 }
 
 const { loadMarket } = await import(new URL("lib/providers.ts", root).href);
-const [poly, kalshi] = await Promise.all([polymarketIds().catch((e) => (console.error(e.message), [])), kalshiIds().catch((e) => (console.error(e.message), []))]);
+// Calibration scores only each market's first call, so a market already logged would be paid for and ignored.
+const logged = process.env.DATABASE_URL
+  ? new Set((await require("@neondatabase/serverless").neon(process.env.DATABASE_URL)`SELECT DISTINCT market_id FROM calibration_calls`).map((r) => r.market_id))
+  : new Set();
+const fresh = (ids) => ids.filter((id) => !logged.has(id));
+const [poly, kalshi] = await Promise.all([
+  polymarketIds().then(fresh).catch((e) => (console.error(e.message), [])),
+  kalshiIds().then(fresh).catch((e) => (console.error(e.message), [])),
+]);
+if (logged.size) console.log(`Skipping ${logged.size} markets already logged (only a market's first call is scored).`);
 // Alternate platforms so a small --limit still covers both.
 const ids = [];
 for (let i = 0; ids.length < limit && (i < poly.length || i < kalshi.length); i++) {

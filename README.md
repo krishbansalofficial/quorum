@@ -75,7 +75,7 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 ## Roadmap
 
 - [x] Live markets from the Polymarket Gamma API and the Kalshi v2 API (top non-sports events)
-- [x] News headlines for Mara; order-book depth for Quinn (live markets)
+- [x] News headlines for Ida; order-book depth for Gilbert (live markets)
 - [x] 30-day crowd price history for live markets (Polymarket CLOB, Kalshi candlesticks)
 - [x] Real Reddit posts for Scout on live markets (app-only OAuth via REDDIT_CLIENT_ID/SECRET; falls back to public search RSS)
 - [x] Reddit RSS caching, request deduplication, retry backoff and `Retry-After` handling

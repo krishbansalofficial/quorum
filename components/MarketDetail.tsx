@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AGENTS, CORE_AGENTS } from "@/lib/agents";
 import { postsForMarket } from "@/lib/sources";
+import type { MethodRecord } from "@/lib/calibration";
 import type { AgentId, ConsensusResult, DebateEvent, DebateMessage, Market, Round } from "@/lib/types";
 import { Check, Play, Reply, Star } from "./Icons";
+import { Disagreement } from "./Disagreement";
 import { usePlan } from "./PlanProvider";
 
 // Layout and states follow DESIGN.md: the verdict card holds the main action and the live progress,
@@ -30,11 +32,14 @@ export function MarketDetail({
   baseline,
   crowd,
   insights,
+  current = null,
 }: {
   market: Market;
   baseline: ConsensusResult | null;
   crowd: React.ReactNode;
   insights: React.ReactNode;
+  /** How the current method has scored (live markets), for the disagreement callout's wording. */
+  current?: MethodRecord | null;
 }) {
   const { pro, follows } = usePlan();
   const [status, setStatus] = useState<Status>("idle");
@@ -167,6 +172,9 @@ export function MarketDetail({
         {crowd}
       </section>
 
+      {/* ---------- where we disagree with the market ---------- */}
+      {status === "done" && result && market.live && <Disagreement market={market} result={result} current={current} />}
+
       {/* ---------- how the debate moved ---------- */}
       {status === "done" && movement.length > 0 && <Movement rows={movement} crowd={market.marketProb} />}
 
@@ -271,6 +279,15 @@ function NotConvened({ market }: { market: Market }) {
 }
 
 function Progress({ step, elapsed, live }: { step: number; elapsed: number; live: boolean }) {
+  // CSS transitions don't run on an element's first render, so the classes go on one frame after mounting:
+  // otherwise the first bar would appear already filled instead of filling.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    // A short timer rather than requestAnimationFrame, which browsers pause in background tabs.
+    const id = setTimeout(() => setArmed(true), 30);
+    return () => clearTimeout(id);
+  }, []);
+  const at = armed ? step : -1;
   const steps = [
     { t: "Reading the evidence", n: live ? "news, prices and rules" : "practice market" },
     { t: "Opening reads", n: "four independent calls" },
@@ -283,11 +300,19 @@ function Progress({ step, elapsed, live }: { step: number; elapsed: number; live
         <div className="eyebrow">Committee in session</div>
         <span className="foot-note">{elapsed}s</span>
       </div>
-      <h3 className="progress-title">{steps[step].t}…</h3>
+      {/* Keyed by step so each new stage name fades in rather than swapping. */}
+      <h3 key={step} className="progress-title">{steps[step].t}…</h3>
       <ol className="steps">
         {steps.map((s, i) => (
-          <li key={s.t} className={i < step ? "done" : i === step ? "active" : ""} aria-current={i === step ? "step" : undefined}>
-            <i />
+          <li
+            key={s.t}
+            className={i < at ? "done" : i === at ? "active" : ""}
+            aria-current={i === step ? "step" : undefined}
+            // How long the active fill takes to approach full: the first stage holds every Claude call (~30s
+            // on live markets); the rest only stream text. It never reaches 100% until the stage really ends.
+            style={{ "--fill-time": i === 0 ? (live ? "32s" : "1.5s") : "6s" } as React.CSSProperties}
+          >
+            <i><b /></i>
             <span className="t">{s.t}</span>
             <span className="n">{s.n}</span>
           </li>
@@ -336,6 +361,11 @@ function Result({
         <span className="mk" style={{ left: pct(market.marketProb) }} data-l={`crowd ${pct(market.marketProb)}`} />
       </div>
       <p>{shown.summary}</p>
+      {shown.committeeProb !== undefined && shown.crowdWeight !== undefined && (
+        <p className="alone">
+          Specialists alone: {pct(shown.committeeProb)} · crowd&apos;s weight in the final call: {Math.round(shown.crowdWeight * 100)}%
+        </p>
+      )}
     </>
   );
 }
@@ -349,6 +379,14 @@ function movementRows(rounds: RoundState[]): MoveRow[] {
   return openings.map((m) => ({ agent: m.agent, open: m.prob!, rev: revised.get(m.agent) ?? m.prob! }));
 }
 
+/** "Held at 2%", "Down from 25% to 12%": the move in plain words, naming both ends so the numbers can't be misread. */
+function moveText(open: number, rev: number): string {
+  const from = Math.round(open * 100);
+  const to = Math.round(rev * 100);
+  if (from === to) return `Held at ${to}%`;
+  return `${to > from ? "Up" : "Down"} from ${from}% to ${to}%`;
+}
+
 function Movement({ rows, crowd }: { rows: MoveRow[]; crowd: number }) {
   // Zoom the axis to the span of the numbers (in 10-pt steps): on a 0–100 scale a 3-pt move is invisible.
   const all = [crowd, ...rows.flatMap((r) => [r.open, r.rev])];
@@ -359,9 +397,16 @@ function Movement({ rows, crowd }: { rows: MoveRow[]; crowd: number }) {
     <section className="card pad move" aria-label="Who moved, and how far">
       <div className="section-head">
         <h2 className="section-title" style={{ fontSize: 28, margin: 0 }}>Who moved, and how far</h2>
-        <span className="muted" style={{ fontSize: 13 }}>○ opening read · ● after cross-examination · │ crowd {pct(crowd)}</span>
+        <span className="move-legend" aria-hidden="true">
+          <span className="key ring" /> opening read <span className="key fill" /> revised call <span className="key line" /> crowd
+        </span>
       </div>
       <div className="move-rows">
+        <div className="move-row move-scale" aria-hidden="true">
+          <span />
+          <div className="track"><span className="crowd-label" style={{ left: at(crowd) }}>Crowd {pct(crowd)}</span></div>
+          <span />
+        </div>
         {rows.map((r) => {
           const color = AGENTS[r.agent].color;
           return (
@@ -374,10 +419,11 @@ function Movement({ rows, crowd }: { rows: MoveRow[]; crowd: number }) {
                 <span className="axis" />
                 <span className="crowd-line" style={{ left: at(crowd) }} />
                 <span className="span" style={{ left: at(Math.min(r.open, r.rev)), width: `${(Math.abs(r.rev - r.open) / (hi - lo)) * 100}%`, background: color }} />
-                <span className="dot open" style={{ left: at(r.open), borderColor: color }} />
-                <span className="dot" style={{ left: at(r.rev), borderColor: color, background: color }} />
+                {/* The revised call is a solid dot; the opening read is a wider ring drawn over it, so a held call reads as a target. */}
+                <span className="dot" style={{ left: at(r.rev), background: color }} />
+                <span className="ring" style={{ left: at(r.open), borderColor: color }} />
               </div>
-              <div className="nums">{Math.round(r.open * 100)} → {Math.round(r.rev * 100)}</div>
+              <div className="nums">{moveText(r.open, r.rev)}</div>
             </div>
           );
         })}
@@ -423,6 +469,7 @@ function Argument({ m, typing }: { m: DebateMessage; typing: boolean }) {
           </div>
         )}
       </div>
+      {m.kind === "opening" && <div className="method-tag">{a.method}</div>}
       {m.headline && <h4>{m.headline}</h4>}
       <p className={`${typing ? "cursor" : ""} ${expanded ? "" : "clamp"}`}>{m.text}</p>
       {expanded && !typing && m.evidence && m.evidence.length > 0 && (

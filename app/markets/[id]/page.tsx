@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Back, Bars, Clock, Down, Minus, Trend, Users } from "@/components/Icons";
 import { MarketDetail } from "@/components/MarketDetail";
 import { ProbabilityChart } from "@/components/ProbabilityChart";
+import { currentCalibration } from "@/lib/calibration";
 import { baselineConsensus } from "@/lib/engine";
 import { MARKETS } from "@/lib/markets";
 import { loadMarketWithHistory } from "@/lib/providers";
@@ -16,6 +17,14 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
   const market = await loadMarketWithHistory(id);
   if (!market) notFound();
   const baseline = baselineConsensus(market);
+  // The current method's record words the disagreement callout. Computing it cold can take seconds, so the page
+  // doesn't wait more than 1.5s: without it the callout simply uses its cautious wording.
+  const current = market.live
+    ? await Promise.race([
+        currentCalibration().then((c) => c.current).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+      ])
+    : null;
   const yes = Math.round(market.marketProb * 100);
 
   return (
@@ -41,6 +50,7 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
       <MarketDetail
         market={market}
         baseline={baseline}
+        current={current}
         crowd={
           <div className="card pad crowd">
             <div className="eyebrow dim">The crowd says</div>

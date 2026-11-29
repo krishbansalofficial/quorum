@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
-import { Pulse } from "@/components/Icons";
 import { PlanProvider } from "@/components/PlanProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { currentUser, getFollows } from "@/lib/auth";
@@ -30,13 +29,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Keyed by account so logging in or out resets client state. */}
         <PlanProvider key={user?.email ?? "anon"} user={user && { email: user.email, pro: user.pro }} initialFollows={follows} redditEnabled={redditEnabled}>
           <div className="shell">
-            <Sidebar engine={provider === "anthropic" ? "Claude agents" : "mock engine"} />
+            <Sidebar engine={provider === "anthropic" ? "Claude" : "scripted (mock mode)"} />
             <div className="main">
               <div className="container">
                 <div className="topbar">
-                  <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-                    <span style={{ color: "var(--teal)" }}><Pulse /></span> Editorial analysis for a moving world
-                  </span>
+                  <span />
                   <span style={{ display: "inline-flex", gap: 14, alignItems: "center" }}>
                     <span className="demo-pill">LIVE</span>
                     <Link href="/how-it-works">How it works ↗</Link>

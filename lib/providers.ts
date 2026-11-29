@@ -1,5 +1,6 @@
+import { bookImbalance, impliedHazard, logitVolatility, recencyWeight } from "./forecast";
 import { getMarket, MARKETS } from "./markets";
-import type { Category, Market } from "./types";
+import type { Category, Market, Quote } from "./types";
 
 /**
  * Live data. Every source is public and needs no key:
@@ -43,6 +44,7 @@ interface GammaMarket {
   volume1wk: number;
   volume1mo: number;
   liquidityNum: number;
+  slug?: string;
   oneWeekPriceChange?: number; // assumed to be a fraction, like outcomePrices
   closed?: boolean;
 }
@@ -121,6 +123,7 @@ function toMarket(g: GammaMarket): Market | null {
     change24h: weekPts,
     changeLabel: "Past week",
     volume: usd(g.volumeNum),
+    closes: Number.isNaN(end.getTime()) ? undefined : end.toISOString(),
     resolves: Number.isNaN(end.getTime())
       ? "Date TBD"
       : end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
@@ -144,6 +147,7 @@ function toMarket(g: GammaMarket): Market | null {
     keywords: [],
     live: true,
     tokenId: tokens[0],
+    url: g.slug ? `https://polymarket.com/market/${g.slug}` : undefined,
   };
 }
 
@@ -212,6 +216,7 @@ function kalshiToMarket(m: KalshiMarket, e: KalshiEvent): Market | null {
     change24h: dayPts,
     changeLabel: "Since yesterday",
     volume: usd(num(m.volume_fp)), // contracts pay $1, so contracts traded ≈ dollars at stake
+    closes: Number.isNaN(end.getTime()) ? undefined : end.toISOString(),
     resolves: Number.isNaN(end.getTime())
       ? "Date TBD"
       : end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
@@ -231,6 +236,7 @@ function kalshiToMarket(m: KalshiMarket, e: KalshiEvent): Market | null {
     live: true,
     ticker: m.ticker,
     series: e.series_ticker,
+    url: `https://kalshi.com/markets/${e.series_ticker.toLowerCase()}`,
   };
 }
 
@@ -324,7 +330,8 @@ export async function loadMarket(id: string): Promise<Market | undefined> {
 export async function loadMarketWithHistory(id: string): Promise<Market | undefined> {
   const m = await loadMarket(id);
   if (!m?.live) return m;
-  return { ...m, history: await priceHistory(m) };
+  const [history, quote] = await Promise.all([priceHistory(m), tradeQuote(m)]);
+  return { ...m, history, quote: quote ?? undefined };
 }
 
 const dayLabel = (unixSeconds: number) =>
@@ -359,26 +366,41 @@ async function priceHistory(m: Market): Promise<Market["history"]> {
   return [];
 }
 
+// The calibration report asks about every logged market on each load, so outcomes are kept in-process: a
+// settled outcome never changes and is kept for good; "still open" is re-checked after half an hour; a failed
+// check isn't remembered, so the next load simply tries again.
+const outcomes = new Map<string, { o: 0 | 1 | null; at: number }>();
+const OPEN_RECHECK_MS = 30 * 60 * 1000;
+
 /** 1 if the market resolved YES, 0 if NO, null while it is still open (or on a fetch failure). */
 export async function resolution(id: string): Promise<0 | 1 | null> {
+  const hit = outcomes.get(id);
+  if (hit && (hit.o !== null || Date.now() - hit.at < OPEN_RECHECK_MS)) return hit.o;
   try {
-    if (id.startsWith(LIVE_PREFIX)) {
-      const gammaId = id.slice(LIVE_PREFIX.length);
-      if (!/^\d+$/.test(gammaId)) return null;
-      const g = await getJson<GammaMarket>(`${GAMMA}/markets/${gammaId}`, 3600);
-      if (!g.closed) return null;
-      const yes = Number(JSON.parse(g.outcomePrices)[0]);
-      // A resolved market pays out at exactly 1 or 0; anything else is still settling.
-      return yes === 1 ? 1 : yes === 0 ? 0 : null;
-    }
-    if (id.startsWith(KALSHI_PREFIX)) {
-      const ticker = id.slice(KALSHI_PREFIX.length);
-      if (!KALSHI_TICKER.test(ticker)) return null;
-      const { market } = await getJson<{ market: KalshiMarket }>(`${KALSHI}/markets/${ticker}`, 3600);
-      return market.result === "yes" ? 1 : market.result === "no" ? 0 : null;
-    }
+    const o = await checkResolution(id);
+    outcomes.set(id, { o, at: Date.now() });
+    return o;
   } catch (err) {
     console.error("[live] resolution check failed:", err);
+    return hit?.o ?? null;
+  }
+}
+
+async function checkResolution(id: string): Promise<0 | 1 | null> {
+  if (id.startsWith(LIVE_PREFIX)) {
+    const gammaId = id.slice(LIVE_PREFIX.length);
+    if (!/^\d+$/.test(gammaId)) return null;
+    const g = await getJson<GammaMarket>(`${GAMMA}/markets/${gammaId}`, 3600);
+    if (!g.closed) return null;
+    const yes = Number(JSON.parse(g.outcomePrices)[0]);
+    // A resolved market pays out at exactly 1 or 0; anything else is still settling.
+    return yes === 1 ? 1 : yes === 0 ? 0 : null;
+  }
+  if (id.startsWith(KALSHI_PREFIX)) {
+    const ticker = id.slice(KALSHI_PREFIX.length);
+    if (!KALSHI_TICKER.test(ticker)) return null;
+    const { market } = await getJson<{ market: KalshiMarket }>(`${KALSHI}/markets/${ticker}`, 3600);
+    return market.result === "yes" ? 1 : market.result === "no" ? 0 : null;
   }
   return null;
 }
@@ -405,27 +427,57 @@ function summariseBook(bids: Level[], asks: Level[]): Book | null {
   return { bid, ask, bidDepth: depth(bids), askDepth: depth(asks) };
 }
 
+/** The YES-side book as bids and asks, from either platform. Kalshi lists bids only: a NO bid at q is a YES ask at 1 − q. */
+async function bookLevels(m: Market): Promise<{ bids: Level[]; asks: Level[] } | null> {
+  if (m.tokenId) {
+    const b = await getJson<{ bids: BookLevel[]; asks: BookLevel[] }>(`${CLOB}/book?token_id=${m.tokenId}`, 30);
+    const levels = (ls: BookLevel[]) => ls.map((l) => ({ p: Number(l.price), s: Number(l.size) }));
+    return { bids: levels(b.bids), asks: levels(b.asks) };
+  }
+  if (m.ticker) {
+    const { orderbook_fp: b } = await getJson<{ orderbook_fp: { yes_dollars?: [string, string][]; no_dollars?: [string, string][] } }>(
+      `${KALSHI}/markets/${m.ticker}/orderbook`,
+      30,
+    );
+    return {
+      bids: (b.yes_dollars ?? []).map(([p, s]) => ({ p: Number(p), s: Number(s) })),
+      asks: (b.no_dollars ?? []).map(([p, s]) => ({ p: Math.round((1 - Number(p)) * 10000) / 10000, s: Number(s) })),
+    };
+  }
+  return null;
+}
+
 async function orderBook(m: Market): Promise<Book | null> {
   try {
-    if (m.tokenId) {
-      const b = await getJson<{ bids: BookLevel[]; asks: BookLevel[] }>(`${CLOB}/book?token_id=${m.tokenId}`, 30);
-      const levels = (ls: BookLevel[]) => ls.map((l) => ({ p: Number(l.price), s: Number(l.size) }));
-      return summariseBook(levels(b.bids), levels(b.asks));
-    }
-    if (m.ticker) {
-      // Kalshi lists bids only. A NO bid at q is a YES ask at 1 − q.
-      const { orderbook_fp: b } = await getJson<{ orderbook_fp: { yes_dollars?: [string, string][]; no_dollars?: [string, string][] } }>(
-        `${KALSHI}/markets/${m.ticker}/orderbook`,
-        30,
-      );
-      const bids = (b.yes_dollars ?? []).map(([p, s]) => ({ p: Number(p), s: Number(s) }));
-      const asks = (b.no_dollars ?? []).map(([p, s]) => ({ p: Math.round((1 - Number(p)) * 10000) / 10000, s: Number(s) }));
-      return summariseBook(bids, asks);
-    }
+    const b = await bookLevels(m);
+    return b && summariseBook(b.bids, b.asks);
   } catch (err) {
     console.error("[live] order book failed:", err);
   }
   return null;
+}
+
+/**
+ * What a buyer pays for each side now. YES is bought from the YES asks; NO from the YES bids, since buying
+ * NO at 1 − q is taking the other side of a YES bid at q. Null when there is no two-sided book.
+ */
+export async function tradeQuote(m: Market): Promise<Quote | null> {
+  try {
+    const b = await bookLevels(m);
+    if (!b) return null;
+    const ok = (l: Level) => Number.isFinite(l.p) && Number.isFinite(l.s) && l.p > 0 && l.p < 1 && l.s > 0;
+    const yes = b.asks.filter(ok).map((l) => ({ price: l.p, size: l.s })).sort((x, y) => x.price - y.price);
+    const no = b.bids.filter(ok).map((l) => ({ price: Math.round((1 - l.p) * 10000) / 10000, size: l.s })).sort((x, y) => x.price - y.price);
+    const sum = summariseBook(b.bids.filter(ok), b.asks.filter(ok));
+    if (!yes.length || !no.length || !sum) return null;
+    const mid = (sum.bid + sum.ask) / 2;
+    const near = (l: Level) => Math.abs(l.p - mid) <= 0.05;
+    const depthNearPrice = [...b.bids, ...b.asks].filter(ok).filter(near).reduce((s, l) => s + l.s * l.p, 0);
+    return { yes, no, spread: sum.ask - sum.bid, depthNearPrice, fees: m.ticker ? "kalshi" : "none" };
+  } catch (err) {
+    console.error("[live] quote failed:", err);
+    return null;
+  }
 }
 
 const tag = (xml: string, name: string) =>
@@ -467,21 +519,69 @@ function describeHistory(h: Market["history"]): string | null {
   return `Daily closing YES price over the last ${h.length} days: ${at(0)}${weekAgo} → ${at(h.length - 1)} at the last close. Range ${cents(Math.min(...ps))}–${cents(Math.max(...ps))}.`;
 }
 
-/** Adds the order book, price history and recent headlines that the live agents read before they write. */
+const pts = (x: number) => `${Math.round(x * 100)} pts`;
+const HAZARD_QUESTION = /\b(by|before)\b/i; // "Will X happen by/before <date>?": a waiting-time question
+
+/**
+ * Builds each specialist's own briefing from live data, so they argue from different evidence rather than
+ * re-reading the same page (correlated errors don't cancel when averaged). The maths is in lib/forecast.ts.
+ */
 export async function withLiveContext(m: Market): Promise<Market> {
   if (!m.live) return m;
   const [book, news, history] = await Promise.all([orderBook(m), headlines(m.question), priceHistory(m)]);
-  const lines: string[] = [];
+  const now = Date.now();
+  const days = m.closes ? (new Date(m.closes).getTime() - now) / 864e5 : NaN;
+  const daysText = Number.isFinite(days) && days > 0 ? `${Math.round(days)} days until the market closes (${m.resolves}).` : `Resolves ${m.resolves}.`;
+
+  // ---------- Gilbert: the numbers ----------
+  const quant: string[] = [daysText];
   const trend = describeHistory(history);
-  if (trend) lines.push(trend);
+  if (trend) quant.push(trend);
+  const vol = logitVolatility(history.map((h) => h.market));
+  if (vol !== null) {
+    // In probability terms a log-odds move of σ near price p is about p(1 − p)σ.
+    const typical = m.marketProb * (1 - m.marketProb) * vol;
+    quant.push(`Volatility: day-to-day moves in log-odds have a standard deviation of ${vol.toFixed(2)}, about ${pts(typical)} a day at today's price.`);
+  }
   if (book) {
-    lines.push(
-      `Order book (YES side): best bid ${cents(book.bid)}, best ask ${cents(book.ask)}. Within 5¢ of the midpoint: ${Math.round(book.bidDepth).toLocaleString("en-US")} shares to buy vs ${Math.round(book.askDepth).toLocaleString("en-US")} to sell.`,
+    const imb = bookImbalance(book.bidDepth, book.askDepth);
+    quant.push(
+      `Order book: best bid ${cents(book.bid)}, best ask ${cents(book.ask)}. Order-flow imbalance within 5¢ of the price is ${imb >= 0 ? "+" : ""}${imb.toFixed(2)} (+1 all buyers, −1 all sellers).`,
     );
   }
-  if (news.length) lines.push(`Recent headlines, newest first:\n${news.map((n) => `- ${shortDate(n.date)}: ${n.title} (${n.source})`).join("\n")}`);
+  if (HAZARD_QUESTION.test(m.question) && Number.isFinite(days) && days > 0) {
+    const h = impliedHazard(m.marketProb, days);
+    if (h) quant.push(`Implied hazard: if the event has a constant chance each day, the price implies ${(h.perDay * 100).toFixed(2)}% per day, or ${Math.round(h.nextWeek * 100)}% over the next 7 days. Compare that with how often this kind of event actually happens.`);
+  }
+  quant.push(`Signals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}.`);
+
+  // ---------- Ida: the news, weighted by recency ----------
+  const dated = news.filter((n) => Number.isFinite(n.date));
+  const ageH = (n: { date: number }) => (now - n.date) / 36e5;
+  const recent = dated.filter((n) => ageH(n) <= 72).length;
+  const before = dated.filter((n) => ageH(n) > 72 && ageH(n) <= 168).length;
+  const newsLines = news.length
+    ? [
+        `News velocity: ${recent} of these headlines are from the last 72 hours and ${before} from the 4 days before that.`,
+        `Headlines, newest first, each with its recency weight (halves every 3 days):`,
+        ...news.map((n) => `- ${shortDate(n.date)} · weight ${Number.isFinite(n.date) ? recencyWeight(ageH(n)).toFixed(2) : "?"} · ${n.title} (${n.source})`),
+      ]
+    : ["No recent headlines could be found for this market."];
+
+  // ---------- Barbara: the rules and the outside view ----------
+  const rules = [
+    daysText,
+    `Full resolution rules: ${m.description}`,
+    ...(m.extraRules ? [`Further rules: ${m.extraRules}`] : []),
+  ];
+
   return {
     ...m,
-    liveContext: lines.join("\n") || "No order book, price history or headlines could be fetched. Reason from the rules and the price alone.",
+    briefs: {
+      quinn: quant.join("\n"),
+      mara: newsLines.join("\n"),
+      atlas: rules.join("\n"),
+      rhea: [daysText, ...(trend ? [trend] : [])].join("\n"),
+    },
   };
 }

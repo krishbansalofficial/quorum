@@ -44,7 +44,7 @@ export function Sidebar({ engine }: { engine: string }) {
             <Link href="/login" className="btn btn-dark" style={{ width: "100%", justifyContent: "center" }}>Log in</Link>
           )}
         </div>
-        <div className="status"><span className="dot green" /> Analysis desk online · {engine}</div>
+        <div className="status"><span className="dot green" /> Agents: {engine}</div>
       </div>
     </aside>
   );

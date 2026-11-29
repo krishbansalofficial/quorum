@@ -268,12 +268,24 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02e
 .verdict .foot-note { font-size: 13px; color: #c9c2d6; }
 .verdict-err { color: #ffb4a8 !important; margin-top: 14px !important; }
 .roster-mini { display: flex; gap: 6px; margin-top: 16px; }
-.progress-title { font-family: var(--serif); font-size: 30px; font-weight: 600; color: #f6f1e7; margin: 12px 0 0; }
+.progress-title { font-family: var(--serif); font-size: 30px; font-weight: 600; color: #f6f1e7; margin: 12px 0 0; animation: title-in 0.4s ease-out; }
+@keyframes title-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; }
 .steps li { display: flex; flex-direction: column; gap: 4px; }
-.steps li i { display: block; height: 6px; border-radius: 99px; background: #463e60; margin-bottom: 6px; }
-.steps li.done i { background: var(--gold); }
-.steps li.active i { background: linear-gradient(90deg, var(--gold) 0 45%, #463e60 45%); background-size: 200% 100%; animation: sweep 1.6s linear infinite; }
+.steps li i { position: relative; display: block; height: 6px; border-radius: 99px; background: #463e60; margin-bottom: 6px; overflow: hidden; }
+/* Each bar has a fill. Waiting: empty. Active: eases toward 92% over --fill-time, so it keeps moving without
+   claiming to be done. Done: glides the rest of the way in 0.45s from wherever it was. The next bar starts
+   filling at the same moment, so the motion carries on instead of stopping and restarting. */
+.steps li i b { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--gold); transition: width 0.45s cubic-bezier(0.25, 0.8, 0.3, 1); }
+.steps li.active i b { width: 92%; transition: width var(--fill-time, 6s) cubic-bezier(0.15, 0.7, 0.3, 1); }
+.steps li.done i b { width: 100%; }
+/* A faint shimmer over the active fill shows it is still working; it fades in rather than starting abruptly. */
+.steps li.active i b::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0) 100%);
+  background-size: 50% 100%; background-repeat: no-repeat;
+  animation: shimmer 2.2s ease-in-out infinite, fade-in 0.6s ease-out;
+}
 .steps .t { font-size: 14px; font-weight: 600; color: #8d86a3; }
 .steps li.done .t, .steps li.active .t { color: #f6f1e7; }
 .steps .n { font-size: 12.5px; color: #c9c2d6; }
@@ -283,15 +295,23 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02e
 
 .move { margin-top: 20px; display: flex; flex-direction: column; gap: 20px; }
 .move-rows { display: flex; flex-direction: column; gap: 14px; }
-.move-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) 84px; gap: 16px; align-items: center; }
+.move-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) 150px; gap: 16px; align-items: center; }
 .move-row .who { display: flex; gap: 10px; align-items: center; font-size: 15px; }
 .move-row .who .rl { display: block; font-size: 12.5px; color: var(--muted); }
 .move-row .track { position: relative; height: 28px; }
 .move-row .axis { position: absolute; left: 0; right: 0; top: 13px; height: 2px; background: var(--line-2); }
 .move-row .crowd-line { position: absolute; top: 2px; width: 2px; height: 24px; margin-left: -1px; background: var(--muted); }
 .move-row .span { position: absolute; top: 12px; height: 4px; border-radius: 2px; opacity: 0.35; }
-.move-row .dot { position: absolute; top: 6px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; border: 2.5px solid; background: var(--paper); }
-.move-row .nums { text-align: right; font-family: var(--mono); font-size: 14px; }
+.move-row .dot { position: absolute; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; }
+.move-row .ring { position: absolute; top: 3px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; border: 2px solid; background: transparent; }
+.move-scale .crowd-label { position: absolute; bottom: -6px; transform: translateX(-50%); font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.move-scale .track { height: 16px; }
+.move-legend { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.move-legend .key { display: inline-block; margin-left: 8px; }
+.move-legend .key.ring { width: 12px; height: 12px; border: 2px solid var(--ink-2); border-radius: 50%; }
+.move-legend .key.fill { width: 8px; height: 8px; background: var(--ink-2); border-radius: 50%; }
+.move-legend .key.line { width: 2px; height: 14px; background: var(--muted); }
+.move-row .nums { text-align: right; font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .move-scale .ends { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: -6px; }
 
 .debate { margin-top: 28px; display: flex; flex-direction: column; gap: 16px; }
@@ -323,13 +343,50 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02e
 .rules[open] .rules-hint { color: var(--muted); }
 .rules p { margin: 12px 0 0; font-size: 14.5px; color: var(--ink-2); }
 
-@keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes shimmer { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 640px) {
   .plan-box .k, .topbar > span:first-child { display: none; }
-  .move-row { grid-template-columns: 1fr 72px; }
+  .move-row { grid-template-columns: 1fr auto; }
   .move-row .track, .move-scale .ends { grid-column: 1 / -1; grid-row: 2; }
   .conf-inline { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- method tags and maths (How it works, market page) ---------- */
+.agent-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.tag { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; color: var(--ink-2); background: var(--paper); }
+.tag .k { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.method-tag { font-family: var(--mono); font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.maths h3 { font-family: var(--serif); font-size: 20px; font-weight: 600; margin: 0; }
+.maths .formula { display: block; margin: 12px 0; padding: 12px 14px; background: #f1ebdf; border-radius: 10px; font-family: var(--mono); font-size: 13.5px; color: var(--ink); overflow-x: auto; white-space: pre; }
+.maths p { margin: 0; font-size: 14.5px; color: var(--ink-2); }
+.maths p.src { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.verdict .alone { margin: 12px 0 0; font-size: 13.5px; color: #c9c2d6; }
+
+/* ---------- where we disagree with the market (DESIGN.md: disagreement callout) ---------- */
+.edge { margin-top: 20px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 20px; padding: 26px 28px; display: flex; flex-direction: column; gap: 14px; }
+.edge-title { font-family: var(--serif); font-size: clamp(24px, 2.6vw, 32px); font-weight: 600; margin: 0; line-height: 1.15; }
+.edge-sub { margin: 0; font-size: 14px; color: var(--muted); }
+.edge-sub b { color: var(--ink); }
+.edge-lead { margin: 0; font-size: 16px; line-height: 1.55; color: var(--ink-2); max-width: 760px; }
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; background: #f1ebdf; border-radius: 16px; padding: 18px; }
+.calc-in { display: flex; flex-direction: column; gap: 10px; }
+.calc-in label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.stake { display: flex; align-items: center; gap: 14px; }
+.stake .v { font-family: var(--serif); font-size: 40px; font-weight: 600; min-width: 108px; }
+.stake input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ink); height: 44px; }
+.calc-out { display: flex; flex-direction: column; gap: 8px; }
+.calc-out .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; background: var(--paper); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+.calc-out .row b { font-size: 18px; }
+.calc-out .row.win b { color: var(--teal); }
+.calc-out .row.lose b { color: var(--red); }
+.calc-out .row .d { font-size: 14px; font-weight: 600; }
+.calc-out .ev { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 13.5px; color: var(--ink-2); padding: 4px 2px 0; }
+.calc-out .ev .k { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); width: 100%; }
+.calc-note { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--gold-ink); }
+.edge-risks { margin: 0; padding: 14px 16px 14px 32px; border-left: 3px solid var(--gold); background: #fbf3df; border-radius: 0 12px 12px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--ink-2); }
+.edge .btn { align-self: flex-start; min-height: 44px; }
+@media (max-width: 760px) { .calc { grid-template-columns: 1fr; } }

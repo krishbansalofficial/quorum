@@ -10,6 +10,10 @@ export interface Agent {
   role: string;
   initials: string;
   color: string;
+  /** What this agent is fed (shown as a tag). */
+  data: string;
+  /** The method it applies (shown as a tag). Only claims the code actually makes. */
+  method: string;
   /** Base weight in the consensus before normalisation. */
   weight: number;
   brief: string;
@@ -54,8 +58,17 @@ export interface Market {
   series?: string;
   /** Fine print beyond `description` (Kalshi's secondary rules). Read by the agents, not shown in the UI. */
   extraRules?: string;
-  /** Extra evidence (order book, headlines, price history) the live agents read before they write. */
-  liveContext?: string;
+  /** The market's page on its platform (live markets). */
+  url?: string;
+  /** What it costs to buy each side right now (market page only; lib/providers.ts tradeQuote). */
+  quote?: Quote;
+  /** Close time (ISO) of a live market, for horizons such as the implied hazard rate. */
+  closes?: string;
+  /**
+   * Live markets: each specialist's own briefing, computed from live data before the debate
+   * (lib/providers.ts withLiveContext; Glenn's track record is added in lib/llm.ts). Each reads only theirs.
+   */
+  briefs?: Partial<Record<Exclude<AgentId, "scout">, string>>;
 }
 
 export type SourcePlatform = "reddit" | "substack" | "bluesky";
@@ -103,6 +116,10 @@ export interface ConsensusResult {
   weights: { agent: AgentId; weight: number; prob: number }[];
   summary: string;
   withoutSourcesProb?: number;
+  /** The four specialists pooled on their own, before the crowd anchor (live debates). */
+  committeeProb?: number;
+  /** The weight the crowd's price got in the final call, learned from the track record. */
+  crowdWeight?: number;
 }
 
 export type DebateEvent =
@@ -113,3 +130,16 @@ export type DebateEvent =
   | { type: "consensus"; result: ConsensusResult }
   | { type: "done" }
   | { type: "error"; message: string };
+
+/** A live market's order book as a buyer sees it. Each contract pays $1 if its side wins. */
+export interface Quote {
+  /** Contracts on offer for each side, cheapest first: price per contract and how many. */
+  yes: { price: number; size: number }[];
+  no: { price: number; size: number }[];
+  /** Best YES ask minus best YES bid, in dollars. */
+  spread: number;
+  /** Dollars of orders resting within 5¢ of the midpoint, on both sides. */
+  depthNearPrice: number;
+  /** Which fee model to estimate with (lib/forecast.ts tradeFee). */
+  fees: "kalshi" | "none";
+}
