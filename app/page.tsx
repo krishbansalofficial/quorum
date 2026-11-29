@@ -18,7 +18,7 @@ export default async function Discover() {
           Prediction markets,<br /><span className="accent">debated.</span>
         </h1>
         <p className="lede" style={{ marginTop: 24 }}>
-          Market Consensus turns live prediction markets into a short, readable debate between AI specialists —
+          Quorum turns live prediction markets into a short, readable debate between AI specialists —
           then one weighted call you can sanity-check before you bet.
         </p>
         <div style={{ display: "flex", gap: 18, alignItems: "center", marginTop: 26 }}>

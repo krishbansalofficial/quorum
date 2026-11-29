@@ -143,7 +143,7 @@ export default function HowItWorks() {
       </div>
 
       <p className="muted" style={{ marginTop: 30, fontSize: 13.5 }}>
-        Market Consensus is a decision aid, not financial advice. The feed shows live Polymarket and Kalshi markets with real prices; the practice markets at /demo use scripted arguments and illustrative data.
+        Quorum is a decision aid, not financial advice. The feed shows live Polymarket and Kalshi markets with real prices; the practice markets at /demo use scripted arguments and illustrative data.
       </p>
     </div>
   );

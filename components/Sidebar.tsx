@@ -6,6 +6,14 @@ import { Bars, Book, Compass, Users } from "./Icons";
 import { usePlan } from "./PlanProvider";
 import { logOut } from "@/app/actions/account";
 
+// Each agent's curve, colour (lib/agents.ts: Gilbert, Ida, Barbara, Glenn) and end point, as in brand/icon.svg.
+const CONVERGENCE: [string, string, number, number][] = [
+  ["M18 22 Q 44 30 60 60", "#b5489a", 18, 22],
+  ["M102 22 Q 76 30 60 60", "#c2552a", 102, 22],
+  ["M18 98 Q 44 90 60 60", "#1f6f7a", 18, 98],
+  ["M102 98 Q 76 90 60 60", "#4a4466", 102, 98],
+];
+
 export function Sidebar({ engine }: { engine: string }) {
   const path = usePathname();
   const { user, pro, follows } = usePlan();
@@ -14,8 +22,19 @@ export function Sidebar({ engine }: { engine: string }) {
   return (
     <aside className="sidebar">
       <Link href="/" className="brand">
-        <div className="brand-mark"><span /></div>
-        <div>Market <em>Consensus</em></div>
+        {/* The Convergence mark (brand/icon.svg): the four agents' lines meeting in one gold call. */}
+        <div className="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 120 120" width="32" height="32">
+            {CONVERGENCE.map(([d, color, x, y]) => (
+              <g key={color}>
+                <path d={d} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />
+                <circle cx={x} cy={y} r="9" fill={color} />
+              </g>
+            ))}
+            <circle cx="60" cy="60" r="19" fill="#f5c84c" stroke="#2b2540" strokeWidth="5" />
+          </svg>
+        </div>
+        <span className="brand-name">Quorum</span>
       </Link>
 
       <div>

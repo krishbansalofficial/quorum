@@ -1,6 +1,6 @@
-# Market Consensus
+# Quorum
 
-**A multi-agent consensus framework for prediction markets.** CS 4094 Capstone, Fall 2026.
+**Prediction markets, debated: a multi-agent consensus framework for prediction markets.** (Formerly Market Consensus; the repository keeps its old name.) CS 4094 Capstone, Fall 2026.
 
 Casual Polymarket/Kalshi users get a short, readable debate between specialized AI agents. That debate ends in one weighted, confidence-scored call they can sanity-check before placing a bet.
 

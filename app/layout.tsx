@@ -8,8 +8,8 @@ import { provider } from "@/lib/llm";
 import { redditEnabled } from "@/lib/reddit";
 
 export const metadata: Metadata = {
-  title: "Market Consensus",
-  description: "A committee of AI specialists debates prediction markets so you don't have to.",
+  title: "Quorum",
+  description: "Prediction markets, debated: four AI specialists argue each market and give one weighted call.",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

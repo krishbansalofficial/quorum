@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 140" role="img" aria-label="Quorum logo">
+  <!-- The name is live text in Fraunces SemiBold (free on Google Fonts). Install the font to see it right,
+       then convert the text to outlines before using this file anywhere final (see brand/README.md). -->
+  <style>@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@144,600&amp;display=swap");</style>
+  <g transform="translate(20 20) scale(0.8333)">
+  <path d="M18 22 Q 44 30 60 60" fill="none" stroke="#B5489A" stroke-width="7" stroke-linecap="round"/>
+  <path d="M102 22 Q 76 30 60 60" fill="none" stroke="#C2552A" stroke-width="7" stroke-linecap="round"/>
+  <path d="M18 98 Q 44 90 60 60" fill="none" stroke="#1F6F7A" stroke-width="7" stroke-linecap="round"/>
+  <path d="M102 98 Q 76 90 60 60" fill="none" stroke="#4A4466" stroke-width="7" stroke-linecap="round"/>
+
+  <circle cx="60" cy="60" r="20" fill="#F5C84C" stroke="#2B2540" stroke-width="5"/>
+  </g>
+  <text x="140" y="94" font-family="Fraunces, Georgia, serif" font-weight="600" font-size="72" letter-spacing="-1.4" fill="#2B2540">Quorum</text>
+</svg>

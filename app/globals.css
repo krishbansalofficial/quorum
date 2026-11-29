@@ -43,13 +43,9 @@ input { font: inherit; }
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px;
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
-.brand-mark {
-  width: 36px; height: 36px; border-radius: 10px; background: var(--gold); display: grid; place-items: center;
-  box-shadow: 3px 3px 0 var(--teal);
-}
-.brand-mark span { width: 14px; height: 14px; border: 2.5px solid var(--ink); border-radius: 50%; display: block; position: relative; }
-.brand-mark span::after { content: ""; position: absolute; inset: 3px; background: var(--ink); border-radius: 50%; }
-.brand em { font-style: normal; color: var(--gold); }
+/* The full-colour mark sits on a cream tile: its slate line would vanish straight on the dark sidebar. */
+.brand-mark { width: 44px; height: 44px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; flex: none; }
+.brand-name { font-family: var(--serif); font-weight: 600; font-size: 26px; letter-spacing: -0.02em; color: #f6f1e7; }
 .nav-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; color: #9a93b0; margin: 0 0 8px 6px; }
 .nav { display: flex; flex-direction: column; gap: 4px; }
 .nav a {
