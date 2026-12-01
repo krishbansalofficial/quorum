@@ -19,6 +19,14 @@ ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS agents JSONB;
 ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS method TEXT;
 ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS committee_alone DOUBLE PRECISION CHECK (committee_alone >= 0 AND committee_alone <= 1);
 
+-- Saved debates and who ran them (lib/debates.ts). Safe to re-run.
+-- user_id: the account that ran it (empty for visitors and scripts). official: counts on /calibration
+-- (forward tests and admin runs; every earlier row was one of ours, hence the default). script: the
+-- whole debate without Scout, so the market page can show the latest one without paying for a re-run.
+ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS user_id BIGINT;
+ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS official BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE calibration_calls ADD COLUMN IF NOT EXISTS script JSONB;
+
 CREATE INDEX IF NOT EXISTS calibration_calls_market_id_idx
   ON calibration_calls (market_id);
 
@@ -34,6 +42,10 @@ CREATE TABLE IF NOT EXISTS users (
   pro BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Admins' debates count on /calibration and skip the debate limits. Granted by hand only:
+--   UPDATE users SET admin = true WHERE email = 'you@example.com';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS admin BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,

@@ -23,6 +23,8 @@ export interface User {
   id: number;
   email: string;
   pro: boolean;
+  /** Set by hand in SQL. Admin debates count on /calibration and skip the debate limits. */
+  admin: boolean;
 }
 
 function db(): NonNullable<typeof sql> {
@@ -100,13 +102,29 @@ export async function currentUser(): Promise<User | null> {
   if (!token || !sql) return null;
   try {
     const [row] = await sql`
-      SELECT u.id, u.email, u.pro FROM sessions s JOIN users u ON u.id = s.user_id
+      SELECT u.id, u.email, u.pro, u.admin FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ${tokenHash(token)} AND s.expires_at > now()`;
-    return row ? { id: Number(row.id), email: String(row.email), pro: Boolean(row.pro) } : null;
+    return row ? { id: Number(row.id), email: String(row.email), pro: Boolean(row.pro), admin: Boolean(row.admin) } : null;
   } catch (err) {
     console.error("[auth] session lookup failed:", err);
     return null;
   }
+}
+
+const VISITOR = "q_visitor";
+
+/**
+ * A random id for a logged-out visitor, set on first use, so their one free debate is counted per browser
+ * rather than per IP (a whole classroom shares one IP). Clearing cookies resets it; the per-IP backstop
+ * in lib/ratelimit.ts still applies. Only callable where cookies can be set (route handlers, actions).
+ */
+export async function visitorId(): Promise<string> {
+  const jar = await cookies();
+  const known = jar.get(VISITOR)?.value;
+  if (known && /^[A-Za-z0-9_-]{16,64}$/.test(known)) return known;
+  const id = randomBytes(18).toString("base64url");
+  jar.set(VISITOR, id, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 365 * 86400 });
+  return id;
 }
 
 export async function grantPro(userId: number) {

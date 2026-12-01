@@ -4,6 +4,7 @@ import { Back, Bars, Clock, Down, Minus, Trend, Users } from "@/components/Icons
 import { MarketDetail } from "@/components/MarketDetail";
 import { ProbabilityChart } from "@/components/ProbabilityChart";
 import { currentCalibration } from "@/lib/calibration";
+import { latestDebate, pastRuns } from "@/lib/debates";
 import { baselineConsensus } from "@/lib/engine";
 import { MARKETS } from "@/lib/markets";
 import { loadMarketWithHistory } from "@/lib/providers";
@@ -25,6 +26,8 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
       ])
     : null;
+  // The latest saved debate is the same for every visitor (Scout is never in it), so it's shown before anyone pays for a new one.
+  const [saved, runs] = market.live ? await Promise.all([latestDebate(market.id), pastRuns(market.id)]) : [null, []];
   const yes = Math.round(market.marketProb * 100);
 
   return (
@@ -51,6 +54,8 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
         market={market}
         baseline={baseline}
         current={current}
+        saved={saved}
+        runs={runs}
         crowd={
           <div className="card pad crowd">
             <div className="eyebrow dim">The crowd says</div>

@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ago } from "@/lib/ago";
 import { AGENTS, CORE_AGENTS } from "@/lib/agents";
+import { leaningLabel } from "@/lib/engine";
 import { postsForMarket } from "@/lib/sources";
 import type { MethodRecord } from "@/lib/calibration";
+import type { SavedDebate, PastRun } from "@/lib/debates";
 import type { AgentId, ConsensusResult, DebateEvent, DebateMessage, Market, Round } from "@/lib/types";
 import { Check, Play, Reply, Star } from "./Icons";
 import { Disagreement } from "./Disagreement";
@@ -15,7 +19,30 @@ import { usePlan } from "./PlanProvider";
 
 type Status = "idle" | "running" | "done" | "error";
 type RoundState = { round: Round; title: string; subtitle: string; messages: DebateMessage[] };
+type Debate = { rounds: RoundState[]; active: string | null; result: ConsensusResult | null; error: string };
+const EMPTY: Debate = { rounds: [], active: null, result: null, error: "" };
 const pct = (p: number) => `${Math.round(p * 100)}%`;
+
+/** One stream event applied to the debate so far. */
+function apply(d: Debate, e: DebateEvent): Debate {
+  const inLast = (f: (r: RoundState) => RoundState) => ({ ...d, rounds: [...d.rounds.slice(0, -1), f(d.rounds[d.rounds.length - 1])] });
+  switch (e.type) {
+    case "round":
+      return { ...d, rounds: [...d.rounds, { round: e.round, title: e.title, subtitle: e.subtitle, messages: [] }] };
+    case "message_start":
+      return { ...inLast((r) => ({ ...r, messages: [...r.messages, { ...e.message, text: "" }] })), active: e.message.id };
+    case "delta":
+      return inLast((r) => ({ ...r, messages: r.messages.map((m) => (m.id === e.id ? { ...m, text: m.text + e.text } : m)) }));
+    case "message_end":
+      return { ...d, active: null };
+    case "consensus":
+      return { ...d, result: e.result };
+    case "error":
+      return { ...d, error: e.message };
+    default:
+      return d;
+  }
+}
 
 const ROUND_TABS: { round: Round; label: string }[] = [
   { round: 1, label: "Opening reads" },
@@ -33,6 +60,8 @@ export function MarketDetail({
   crowd,
   insights,
   current = null,
+  saved = null,
+  runs = [],
 }: {
   market: Market;
   baseline: ConsensusResult | null;
@@ -40,13 +69,22 @@ export function MarketDetail({
   insights: React.ReactNode;
   /** How the current method has scored (live markets), for the disagreement callout's wording. */
   current?: MethodRecord | null;
+  /** The latest saved debate on this live market: shown straight away, so nobody pays to regenerate it. */
+  saved?: SavedDebate | null;
+  /** Every earlier run of this market's debate, newest first. */
+  runs?: PastRun[];
 }) {
-  const { pro, follows } = usePlan();
-  const [status, setStatus] = useState<Status>("idle");
-  const [rounds, setRounds] = useState<RoundState[]>([]);
-  const [active, setActive] = useState<string | null>(null);
-  const [result, setResult] = useState<ConsensusResult | null>(null);
-  const [error, setError] = useState("");
+  const { user, pro, follows } = usePlan();
+  const router = useRouter();
+  const [status, setStatus] = useState<Status>(saved ? "done" : "idle");
+  const [debate, setDebate] = useState<Debate>(() =>
+    saved ? { rounds: saved.script.rounds, active: null, result: saved.script.consensus, error: "" } : EMPTY,
+  );
+  const [savedAt, setSavedAt] = useState<string | null>(saved?.at ?? null);
+  const [signup, setSignup] = useState(false); // refused because the visitor's free debate is used up
+  const { rounds, active, result } = debate;
+  const [fetchError, setFetchError] = useState("");
+  const error = fetchError || debate.error;
   const [picked, setPicked] = useState<Round | null>(null); // null: follow the live round
   const [elapsed, setElapsed] = useState(0);
 
@@ -66,14 +104,18 @@ export function MarketDetail({
 
   async function run() {
     setStatus("running");
-    setRounds([]);
-    setResult(null);
-    setError("");
+    setDebate(EMPTY);
+    setSavedAt(null);
+    setSignup(false);
+    setFetchError("");
     setPicked(null);
     setElapsed(0);
     try {
       const res = await fetch(`/api/debate/${market.id}`, { method: "POST" }); // plan and follows come from the session cookie
-      if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || `Server returned ${res.status}`);
+      if (!res.ok || !res.body) {
+        setSignup(res.headers.get("X-Quorum-Signup") === "1");
+        throw new Error((await res.text().catch(() => "")) || `Server returned ${res.status}`);
+      }
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
@@ -93,47 +135,15 @@ export function MarketDetail({
         }
       }
       setStatus(failed ? "error" : "done");
+      // Picks up this run in the past-runs list.
+      if (!failed && market.live) router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setFetchError(e instanceof Error ? e.message : "Something went wrong");
       setStatus("error");
     }
   }
 
-  function handle(e: DebateEvent) {
-    switch (e.type) {
-      case "round":
-        setRounds((r) => [...r, { round: e.round, title: e.title, subtitle: e.subtitle, messages: [] }]);
-        break;
-      case "message_start":
-        setActive(e.message.id);
-        setRounds((r) => {
-          const copy = [...r];
-          const last = { ...copy[copy.length - 1] };
-          last.messages = [...last.messages, { ...e.message, text: "" }];
-          copy[copy.length - 1] = last;
-          return copy;
-        });
-        break;
-      case "delta":
-        setRounds((r) => {
-          const copy = [...r];
-          const last = { ...copy[copy.length - 1] };
-          last.messages = last.messages.map((m) => (m.id === e.id ? { ...m, text: m.text + e.text } : m));
-          copy[copy.length - 1] = last;
-          return copy;
-        });
-        break;
-      case "message_end":
-        setActive(null);
-        break;
-      case "consensus":
-        setResult(e.result);
-        break;
-      case "error":
-        setError(e.message);
-        break;
-    }
-  }
+  const handle = (e: DebateEvent) => setDebate((d) => apply(d, e));
 
   const liveRound = rounds[rounds.length - 1]?.round ?? null;
   const viewRound = picked ?? liveRound;
@@ -152,19 +162,24 @@ export function MarketDetail({
           ) : (
             <NotConvened market={market} />
           )}
-          {status === "error" && <p className="verdict-err" role="alert">{error || "The committee couldn't finish. Try again."}</p>}
+          {status === "error" && (
+            <p className="verdict-err" role="alert">
+              {error || "The committee couldn't finish. Try again."}
+              {signup && !user && <> <Link href="/login" className="link-u" style={{ fontWeight: 600 }}>Sign up free →</Link></>}
+            </p>
+          )}
           <div className="actions">
             <button type="button" className="btn btn-gold" onClick={run} disabled={status === "running"}>
               <Play size={14} />
-              {status === "running" ? "Debating…" : status === "idle" ? (shown ? "Watch the debate" : "Convene the committee") : status === "error" ? "Try again" : "Run the debate again"}
+              {status === "running" ? "Debating…" : status === "idle" ? (shown ? "Watch the debate" : "Convene the committee") : status === "error" ? "Try again" : market.live ? "Re-run with today's news" : "Run the debate again"}
             </button>
-            <span className="foot-note">
+            <span className="foot-note" suppressHydrationWarning>
               {status === "running"
                 ? "Streaming as each specialist finishes"
                 : result
-                  ? `Convened just now · ${result.edge === 0 ? "agrees with the crowd" : `${result.edge > 0 ? "+" : ""}${result.edge} pts vs the crowd`} · agents ${result.spread} pts apart`
+                  ? `${savedAt ? `Debated ${ago(savedAt)}` : "Convened just now"} · ${result.edge === 0 ? "agrees with the crowd" : `${result.edge > 0 ? "+" : ""}${result.edge} pts vs the crowd`} · agents ${result.spread} pts apart`
                   : market.live
-                    ? "About 30 seconds · 4 specialists · 3 rounds"
+                    ? `About 40 seconds · 4 specialists · 3 rounds${user ? "" : " · one free run without an account"}`
                     : "Practice market · scripted arguments"}
             </span>
           </div>
@@ -211,6 +226,9 @@ export function MarketDetail({
       )}
 
       {result && <Breakdown result={result} />}
+
+      {/* ---------- earlier runs ---------- */}
+      {market.live && runs.length > 1 && <PastRuns runs={runs} />}
 
       {/* ---------- Scout ---------- */}
       {!pro ? (
@@ -308,9 +326,9 @@ function Progress({ step, elapsed, live }: { step: number; elapsed: number; live
             key={s.t}
             className={i < at ? "done" : i === at ? "active" : ""}
             aria-current={i === step ? "step" : undefined}
-            // How long the active fill takes to approach full: the first stage holds every Claude call (~30s
+            // How long the active fill takes to approach full: the first stage holds every Claude call (~40s
             // on live markets); the rest only stream text. It never reaches 100% until the stage really ends.
-            style={{ "--fill-time": i === 0 ? (live ? "32s" : "1.5s") : "6s" } as React.CSSProperties}
+            style={{ "--fill-time": i === 0 ? (live ? "42s" : "1.5s") : "6s" } as React.CSSProperties}
           >
             <i><b /></i>
             <span className="t">{s.t}</span>
@@ -342,8 +360,11 @@ function Result({
           <div className="eyebrow">Committee call{fresh ? "" : " · scripted"}</div>
           <div style={{ display: "flex", alignItems: "baseline", marginTop: 8, flexWrap: "wrap", gap: 6 }}>
             <span className="pct">{pct(shown.prob)}</span>
-            <span className="lean">{shown.leaning}</span>
+            {/* The number is always the chance of YES; the leaning spells out the other side so 20% can't be read as "20% no". */}
+            <span className="lean">chance of YES</span>
           </div>
+          {/* From the number, not shown.leaning, so debates saved with the old wording read the same. */}
+          <div className="lean-line">{leaningLabel(shown.prob)} · {pct(1 - shown.prob)} chance of NO</div>
         </div>
         <div className="conf-inline">
           <div className="k">Confidence</div>
@@ -454,7 +475,7 @@ function Argument({ m, typing }: { m: DebateMessage; typing: boolean }) {
           <div>
             {a.name}
             <span className="rl">
-              {m.replyTo ? <><Reply size={11} /> challenges {AGENTS[m.replyTo].name}</> : a.role}
+              {m.replyTo ? <><Reply size={11} /> {m.kind === "revision" ? "persuaded by" : "challenges"} {AGENTS[m.replyTo].name}</> : a.role}
             </span>
           </div>
         </div>
@@ -532,6 +553,33 @@ function Breakdown({ result }: { result: ConsensusResult }) {
       <p className="muted" style={{ fontSize: 13, marginTop: 14, marginBottom: 0 }}>
         Confidence drops as the agents&apos; numbers spread apart ({result.spread} pts here).
       </p>
+    </section>
+  );
+}
+
+/** Every run of this market's debate: the call moves as the news and the price do. */
+function PastRuns({ runs }: { runs: PastRun[] }) {
+  return (
+    <section className="card pad runs" aria-label="Earlier runs">
+      <div className="section-head">
+        <h2 className="section-title" style={{ fontSize: 28, margin: 0 }}>Every run of this debate</h2>
+        <span className="muted" style={{ fontSize: 13.5 }}>Re-running reads the latest news and prices, so the call can move.</span>
+      </div>
+      <table className="runs-table">
+        <thead>
+          <tr><th>When</th><th>Committee</th><th>Crowd then</th><th /></tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => (
+            <tr key={r.at}>
+              <td suppressHydrationWarning>{ago(r.at)}</td>
+              <td><b>{pct(r.committee)}</b></td>
+              <td>{pct(r.crowd)}</td>
+              <td>{r.official && <span className="chip" title="Counts on the Calibration page">Scored</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

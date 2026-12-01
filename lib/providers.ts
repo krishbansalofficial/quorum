@@ -18,9 +18,10 @@ const CLOB = "https://clob.polymarket.com";
 const KALSHI = "https://api.elections.kalshi.com/trade-api/v2";
 const LIVE_PREFIX = "pm-";
 const KALSHI_PREFIX = "ks-";
-const LIVE_LIMIT = 12;
-const LIVE_CANDIDATES = 100; // fetched by volume, then re-ranked down to LIVE_LIMIT
-const KALSHI_LIMIT = 6;
+const POOL = 60; // ranked candidates kept per platform; the feed picks from these
+const LIVE_PAGES = 3; // Gamma returns at most 100 markets a request
+const FEED_SIZE = 18; // the top of the feed, across both platforms
+const PER_CATEGORY = 4; // then topped up so every category tab has something in it
 
 // Feed ranking. Near-certain markets ("Will Jesus return before 2027?" at 1%) have nothing to debate,
 // so they're dropped; the rest are ranked by recent trading (damped, so one huge market can't swamp
@@ -29,7 +30,29 @@ const LONG_SHOT = 0.07;
 const debatable = (p: number) => p >= LONG_SHOT && p <= 1 - LONG_SHOT;
 /** 1 at a coin flip, 0 at certainty. */
 const contested = (p: number) => 1 - Math.abs(p - 0.5) * 2;
-const feedScore = (p: number, recentVolume: number) => Math.log10(1 + Math.max(0, recentVolume || 0)) * (0.1 + contested(p));
+/**
+ * How much a debate adds, by time to close. Under a day the answer is usually in the news already; a year out
+ * the price barely moves on news. The weeks-to-months middle is where reading the evidence pays.
+ */
+export function horizon(closes: string | undefined, now = Date.now()): number {
+  if (!closes) return 0.7;
+  const days = (new Date(closes).getTime() - now) / 864e5;
+  if (!Number.isFinite(days) || days < 1) return 0.15;
+  if (days < 3) return 0.5;
+  if (days <= 120) return 1;
+  if (days <= 365) return 0.8;
+  return 0.6;
+}
+const feedScore = (p: number, recentVolume: number, closes?: string) =>
+  Math.log10(1 + Math.max(0, recentVolume || 0)) * (0.1 + contested(p)) * horizon(closes);
+
+// ponytail: keyword filters, as in scripts/forward-test.mjs. Games settle in hours and crypto price paths are
+// near coin flips: there's nothing for the agents to read in either. Upgrade: each platform's tags.
+const SPORTS = /\b(vs\.?|o\/u|spread|nfl|nba|mlb|nhl|ncaa|premier league|champions league|uefa|ufc|grand prix|exact score|college football|regular season|esports?|counter-strike|league of legends|world series|super bowl)\b/i;
+const CRYPTO = /\b(bitcoin|btc|ethereum|eth|solana|xrp|dogecoin)\b/i;
+// Price thresholds ("average H100 rental price above $3.10?", "close above $200?") are the same coin flip on a price path.
+const PRICE_LINE = /\b(above|below|over|under|at least|dip to|reach) \$[\d,.]+|\$[\d,.]+ or (higher|lower|more|less)\b/i;
+const worthDebating = (q: string) => !SPORTS.test(q) && !CRYPTO.test(q) && !PRICE_LINE.test(q);
 const KALSHI_PAGES = 3; // the events list is unsorted, so rank the first 600 by volume
 const KALSHI_CACHE_MS = 5 * 60 * 1000;
 
@@ -47,6 +70,8 @@ interface GammaMarket {
   slug?: string;
   oneWeekPriceChange?: number; // assumed to be a fraction, like outcomePrices
   closed?: boolean;
+  events?: { id: string }[];
+  sportsMarketType?: string; // set on game markets (moneyline, spreads, ...)
 }
 
 /** Kalshi sends every number as a string, e.g. "0.0900". */
@@ -160,19 +185,28 @@ async function getJson<T>(url: string, revalidate = 60, cache: "next" | "none" =
   return (await res.json()) as T;
 }
 
+/** Gamma markets worth debating, best first. Strike ladders ("Fed cut 25 / 50 / 75 bps") share an event, so one per event. */
+function rankGamma(rows: GammaMarket[]): Market[] {
+  const best = new Map<string, { m: Market; score: number }>();
+  for (const g of rows) {
+    if (g.sportsMarketType || !worthDebating(g.question)) continue;
+    const m = toMarket(g);
+    if (!m || !debatable(m.marketProb)) continue;
+    const score = feedScore(m.marketProb, g.volume1wk, m.closes);
+    const key = g.events?.[0]?.id ?? g.id;
+    if ((best.get(key)?.score ?? -1) < score) best.set(key, { m, score });
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score).map(({ m }) => m);
+}
+
 async function listLiveMarkets(): Promise<Market[]> {
   try {
-    const rows = await getJson<GammaMarket[]>(
-      `${GAMMA}/markets?active=true&closed=false&order=volumeNum&ascending=false&limit=${LIVE_CANDIDATES}`,
+    const pages = await Promise.all(
+      Array.from({ length: LIVE_PAGES }, (_, i) =>
+        getJson<GammaMarket[]>(`${GAMMA}/markets?active=true&closed=false&order=volume1wk&ascending=false&limit=100&offset=${i * 100}`).catch(() => []),
+      ),
     );
-    return rows
-      .flatMap((g) => {
-        const m = toMarket(g);
-        return m && debatable(m.marketProb) ? [{ m, score: feedScore(m.marketProb, g.volume1wk) }] : [];
-      })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, LIVE_LIMIT)
-      .map(({ m }) => m);
+    return rankGamma(pages.flat()).slice(0, POOL);
   } catch (err) {
     console.error("[live] Polymarket list failed:", err);
     return [];
@@ -206,8 +240,10 @@ function kalshiToMarket(m: KalshiMarket, e: KalshiEvent): Market | null {
   const end = new Date(m.close_time);
   return {
     id: `${KALSHI_PREFIX}${m.ticker}`,
-    // Multi-outcome events ("Who will be the next Speaker?") become one yes/no question per outcome.
-    question: single ? m.title : `${e.title.replace(/\?\s*$/, "")} — ${m.yes_sub_title}?`,
+    // Multi-outcome events become one yes/no question per outcome. Kalshi usually titles each market as a full
+    // question ("Will Manchester United be relegated from EPL in 2026-27 Season?"), which says what YES means;
+    // otherwise "Event — outcome?".
+    question: single || /^will\b.*\?$/i.test(m.title.trim()) ? m.title : `${e.title.replace(/\?\s*$/, "")} — ${m.yes_sub_title}?`,
     description: m.rules_primary,
     extraRules: m.rules_secondary?.trim() || undefined,
     category: KALSHI_CATEGORIES[e.category] ?? categorise(e.title),
@@ -263,16 +299,16 @@ async function listKalshiMarkets(): Promise<Market[]> {
       }
       // ponytail: sports are skipped because the app has no Sports category and game markets close within hours.
       const picks = events
-        .filter((e) => e.category !== "Sports")
+        .filter((e) => e.category !== "Sports" && e.category !== "Crypto" && worthDebating(e.title))
         .flatMap((e) => {
           const top = (e.markets ?? [])
             .filter((m) => m.market_type === "binary" && m.status === "active")
             .sort((a, b) => Number(b.volume_fp) - Number(a.volume_fp))[0];
           const market = top && kalshiToMarket(top, e);
-          return market && debatable(market.marketProb) ? [{ market, score: feedScore(market.marketProb, Number(top.volume_24h_fp)) }] : [];
+          return market && debatable(market.marketProb) ? [{ market, score: feedScore(market.marketProb, Number(top.volume_24h_fp), market.closes) }] : [];
         })
         .sort((a, b) => b.score - a.score)
-        .slice(0, KALSHI_LIMIT);
+        .slice(0, POOL);
       const markets = picks.map(({ market }) => market);
       kalshiCache = { markets, expiresAt: Date.now() + KALSHI_CACHE_MS };
       return markets;
@@ -287,13 +323,25 @@ async function listKalshiMarkets(): Promise<Market[]> {
   return kalshiRequest;
 }
 
-/** The feed: live Polymarket and Kalshi markets only, interleaved by rank. Empty if both are down. */
+/**
+ * The feed: the top FEED_SIZE live markets across both platforms, then topped up so each category has
+ * PER_CATEGORY (where the platforms have that many), in rank order. Empty if both are down.
+ */
 export async function listMarkets(): Promise<Market[]> {
   const [poly, kalshi] = await Promise.all([listLiveMarkets(), listKalshiMarkets()]);
   // Each list is already ranked; alternate them so neither platform buries the other.
-  return Array.from({ length: Math.max(poly.length, kalshi.length) }, (_, i) => [poly[i], kalshi[i]])
+  const ranked = Array.from({ length: Math.max(poly.length, kalshi.length) }, (_, i) => [poly[i], kalshi[i]])
     .flat()
     .filter((m): m is Market => !!m);
+  const picked = new Set(ranked.slice(0, FEED_SIZE));
+  const count = new Map<string, number>();
+  for (const m of picked) count.set(m.category, (count.get(m.category) ?? 0) + 1);
+  for (const m of ranked) {
+    if (picked.has(m) || (count.get(m.category) ?? 0) >= PER_CATEGORY) continue;
+    picked.add(m);
+    count.set(m.category, (count.get(m.category) ?? 0) + 1);
+  }
+  return ranked.filter((m) => picked.has(m));
 }
 
 /** Scripted practice markets at /demo: they debate without the API or live data. */
@@ -568,12 +616,19 @@ export async function withLiveContext(m: Market): Promise<Market> {
       ]
     : ["No recent headlines could be found for this market."];
 
-  // ---------- Barbara: the rules and the outside view ----------
+  // ---------- Barbara: the rules and the outside view, blind to the crowd's price (lib/llm.ts PRICE_BLIND) ----------
   const rules = [
     daysText,
     `Full resolution rules: ${m.description}`,
     ...(m.extraRules ? [`Further rules: ${m.extraRules}`] : []),
   ];
+  // Structural changes (deductions, ownership, rules) are often only in the news.
+  if (news.length) {
+    rules.push(
+      "Recent headlines. Look only for structural changes (points deductions, ownership or funding, rule changes, official decisions); results and form are Ida's job:",
+      ...news.slice(0, 6).map((n) => `- ${shortDate(n.date)} · ${n.title}`),
+    );
+  }
 
   return {
     ...m,
@@ -584,4 +639,132 @@ export async function withLiveContext(m: Market): Promise<Market> {
       rhea: [daysText, ...(trend ? [trend] : [])].join("\n"),
     },
   };
+}
+
+/** One search result: enough for a result card; the market page loads the rest. */
+export interface SearchHit {
+  id: string;
+  question: string;
+  platform: Market["platform"];
+  category: Category;
+  prob: number;
+  resolves: string;
+  volume: string;
+}
+
+const dateLabel = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "Date TBD" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+};
+const PER_EVENT = 5; // most matching outcomes kept from one event (a 20-team league is one event)
+
+// Words that carry no meaning in a market question. Polymarket's search does worse with them in
+// ("manchester united to be relegated" finds Champions League markets), so they're dropped first.
+const STOP = new Set("a an and are be been by can could do does for from has have how if in into is it its of on or the this to was what when where which who will with would".split(" "));
+const words = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+/** First five letters, so "relegated", "relegation" and "relegate" all match. */
+const stem = (w: string) => (w.length > 5 ? w.slice(0, 5) : w);
+export const searchTerms = (q: string) => [...new Set(words(q).filter((w) => !STOP.has(w)))].slice(0, 8);
+
+/** Share of the query's terms found in `text` (0 to 1). Short terms must match a whole word; longer ones by stem. */
+export function relevance(terms: string[], text: string): number {
+  if (!terms.length) return 0;
+  const tokens = words(text);
+  const hit = (t: string) => tokens.some((w) => (t.length <= 3 ? w === t : w.startsWith(stem(t))));
+  return terms.filter(hit).length / terms.length;
+}
+
+type Candidate = { hit: SearchHit; text: string; volume: number; event: string };
+
+async function searchPolymarket(query: string): Promise<Candidate[]> {
+  const d = await getJson<{ events?: { id?: string; title?: string; markets?: GammaMarket[] }[] }>(
+    `${GAMMA}/public-search?q=${encodeURIComponent(query)}&limit_per_type=20&events_status=active`,
+    120,
+  );
+  return (d.events ?? []).flatMap((e, i) =>
+    (e.markets ?? [])
+      // Single-game lines (moneyline, spreads) settle within hours: nothing to debate. Season markets are fine.
+      .filter((g) => !g.closed && !g.sportsMarketType)
+      .flatMap((g) => {
+        const m = toMarket(g);
+        if (!m) return [];
+        const hit = { id: m.id, question: m.question, platform: m.platform, category: m.category, prob: m.marketProb, resolves: m.resolves, volume: m.volume };
+        return [{ hit, text: `${g.question} ${e.title ?? ""}`, volume: g.volumeNum || 0, event: `pm-${e.id ?? i}` }];
+      }),
+  );
+}
+
+interface KalshiSearchSeries {
+  event_ticker: string;
+  event_title: string;
+  category: string;
+  markets?: { ticker: string; title: string; yes_subtitle: string; yes_bid_dollars: string; yes_ask_dollars: string; last_price_dollars: string; close_ts: string; volume: number; result: string }[];
+}
+
+/**
+ * ponytail: Kalshi's public API has no text search, so this uses the endpoint kalshi.com's own search box calls.
+ * Undocumented and may change; it fails soft (Polymarket results still show). Upgrade: an index of open events.
+ */
+async function searchKalshi(query: string): Promise<Candidate[]> {
+  const d = await getJson<{ current_page?: KalshiSearchSeries[] }>(
+    `https://api.elections.kalshi.com/v1/search/series?query=${encodeURIComponent(query)}&page_size=20`,
+    120,
+  );
+  const now = Date.now();
+  return (d.current_page ?? []).flatMap((s) =>
+    (s.markets ?? [])
+      // Under two days out is a single game or already decided.
+      .filter((m) => !m.result && new Date(m.close_ts).getTime() > now + 2 * 864e5 && KALSHI_TICKER.test(m.ticker))
+      .map((m) => {
+        const bid = Number(m.yes_bid_dollars);
+        const ask = Number(m.yes_ask_dollars);
+        const prob = bid > 0 && ask > 0 && ask - bid <= 0.1 ? (bid + ask) / 2 : Number(m.last_price_dollars);
+        const hit: SearchHit = {
+          id: `${KALSHI_PREFIX}${m.ticker}`,
+          // Kalshi's market titles are full questions ("Will Ipswich Town be relegated from EPL in 2026-27 Season?").
+          question: m.title || `${s.event_title.replace(/\?\s*$/, "")} — ${m.yes_subtitle}?`,
+          platform: "Kalshi",
+          category: KALSHI_CATEGORIES[s.category] ?? categorise(s.event_title),
+          prob: Number.isFinite(prob) ? prob : 0.5,
+          resolves: dateLabel(m.close_ts),
+          volume: usd(m.volume),
+        };
+        return { hit, text: `${m.title} ${m.yes_subtitle} ${s.event_title}`, volume: m.volume || 0, event: `ks-${s.event_ticker}` };
+      }),
+  );
+}
+
+/**
+ * Live markets on either platform matching `q`. The platforms match loosely (a search for one team returns
+ * every event that team is in), so each market is scored on how many of the query's words it contains:
+ * only the best-matching ones are kept, then the busiest first, at most PER_EVENT per event.
+ */
+export async function searchMarkets(q: string): Promise<SearchHit[]> {
+  const terms = searchTerms(q);
+  if (!terms.length || terms.join("").length < 2) return [];
+  const query = terms.join(" ");
+  const soft = (p: Promise<Candidate[]>, name: string) =>
+    p.catch((err) => {
+      console.error(`[search] ${name} failed:`, err);
+      return [] as Candidate[];
+    });
+  const all = (await Promise.all([soft(searchPolymarket(query), "Polymarket"), soft(searchKalshi(query), "Kalshi")])).flat();
+  const scored = all.map((c) => ({ ...c, score: relevance(terms, c.text) })).filter((c) => c.score >= 0.5);
+  if (!scored.length) return [];
+  // Keep the top tier: everything matching all the words if anything does, otherwise the best partial matches.
+  const top = Math.max(...scored.map((c) => c.score));
+  const perEvent = new Map<string, number>();
+  const seen = new Set<string>();
+  return scored
+    .filter((c) => c.score >= top - 1e-9)
+    .sort((a, b) => b.volume - a.volume)
+    .filter((c) => {
+      const n = perEvent.get(c.event) ?? 0;
+      if (n >= PER_EVENT || seen.has(c.hit.id)) return false;
+      perEvent.set(c.event, n + 1);
+      seen.add(c.hit.id);
+      return true;
+    })
+    .map((c) => c.hit)
+    .slice(0, 30);
 }

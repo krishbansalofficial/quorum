@@ -1,5 +1,5 @@
 import { AGENTS, CORE_AGENTS } from "./agents";
-import { agreement, CROWD_PRIOR, degrootStep, logitMean, logPool } from "./forecast";
+import { agreement, boundedRevision, CROWD_PRIOR, degrootStep, logitMean, logPool } from "./forecast";
 import { postsForMarket } from "./sources";
 import type {
   AgentId,
@@ -47,8 +47,9 @@ export interface DebateScript {
 }
 
 const pct = (p: number) => `${Math.round(p * 100)}%`;
-const lean = (p: number) => (p >= 0.6 ? "leaning yes" : p <= 0.4 ? "leaning no" : "a close call");
-export const leaningLabel = (p: number) => (p >= 0.6 ? "Leaning yes" : p <= 0.4 ? "Leaning no" : "Close call");
+const lean = (p: number) => (p >= 0.6 ? "more likely yes" : p <= 0.4 ? "more likely no" : "a close call");
+/** Names the side, never a bare "no": "Leaning no" next to "20%" was read as "20% no". */
+export const leaningLabel = (p: number) => (p >= 0.6 ? "More likely YES" : p <= 0.4 ? "More likely NO" : "Close call");
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -150,9 +151,22 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
   const revisions: DebateMessage[] = participating.filter((id) => id !== "scout").map((id) => {
     const before = probs[id]!;
     const challenger = challenged.get(id);
+    const argued = takes[id as Exclude<AgentId, "scout">].revision;
     let after = before;
     let text: string;
-    if (challenger) {
+    if (argued) {
+      // Live markets: the agent's own revision after the whole cross-examination, capped so it moves at most
+      // MAX_MOVE of the way toward the furthest colleague on that side (lib/forecast.ts boundedRevision).
+      const others = CORE_AGENTS.filter((o) => o !== id).map((o) => probs[o]!);
+      after = round2(boundedRevision(before, argued.prob, others));
+      text = argued.text || (Math.round((after - before) * 100) === 0 ? `Holding at ${pct(before)}.` : `Moving from ${pct(before)} to ${pct(after)}.`);
+      // Scout argues from this viewer's sources, which the agents never saw, so its challenge still moves by rule.
+      if (challenger === "scout") {
+        const nudged = round2(degrootStep(after, mean, 0.3));
+        if (Math.abs(nudged - after) >= 0.01) text += ` Scout's sources move me a little further, to ${pct(nudged)}.`;
+        after = nudged;
+      }
+    } else if (challenger) {
       const pull = challenger === "scout" ? 0.3 : 0.4;
       after = round2(degrootStep(before, mean, pull));
       const delta = Math.round((after - before) * 100);
@@ -166,7 +180,9 @@ export function buildDebate(market: Market, opts: DebateOptions = {}): DebateScr
       text = `Nobody landed a clean hit on my evidence this round. Holding at ${pct(before)}.`;
     }
     revised[id] = after;
-    return { id: `r3-${id}`, agent: id, round: 3, kind: "revision", text, prob: after, previousProb: before };
+    // Shown as "persuaded by …" when the agent named who moved it and it really moved.
+    const movedBy = argued?.movedBy && Math.round((after - before) * 100) !== 0 ? argued.movedBy : undefined;
+    return { id: `r3-${id}`, agent: id, round: 3, kind: "revision", text, prob: after, previousProb: before, ...(movedBy ? { replyTo: movedBy } : {}) };
   });
 
   const consensus = aggregate(market, revised, scoutActive ? { ...revised, scout: undefined } : undefined, opts.weights, opts.crowdWeight ?? CROWD_PRIOR);

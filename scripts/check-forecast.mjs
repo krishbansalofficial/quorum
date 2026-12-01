@@ -1,7 +1,7 @@
 // Self-check for the forecasting maths in lib/forecast.ts. Run: npm run check:forecast
 import assert from "node:assert/strict";
 import {
-  agreement, bookImbalance, brier, degrootStep, expectedProfit, fillOrder, impliedHazard, lean, logit, logitMean, logitSpread,
+  agreement, bookImbalance, boundedRevision, brier, degrootStep, expectedProfit, fillOrder, impliedHazard, lean, logit, logitMean, logitSpread,
   logitVolatility, logPool, perYear, recencyWeight, shrunkInverseBrier, sigmoid, tradeFee,
 } from "../lib/forecast.ts";
 
@@ -83,5 +83,12 @@ assert.ok(f.unspent > 0, "a thin book leaves money unspent");
 near(expectedProfit(fillOrder([{ price: 0.5, size: 1000 }], 100, "none"), 0.5), 0, 1e-9, "a fair price has zero expected profit");
 near(perYear(10, 100, 365), 0.1);
 assert.equal(perYear(10, 0, 365), null);
+
+// Argued revisions: capped at two-thirds of the way to the furthest colleague on that side, never past them.
+near(boundedRevision(0.05, 0.05, [0.2, 0.2, 0.21]), 0.05, 1e-9, "holding stays put");
+near(logit(boundedRevision(0.05, 0.9, [0.2, 0.2, 0.21])), logit(0.05) + (2 / 3) * (logit(0.21) - logit(0.05)), 1e-9, "a big ask is capped");
+near(boundedRevision(0.05, 0.1, [0.2, 0.21]), 0.1, 1e-9, "a small move within the cap is kept");
+near(boundedRevision(0.2, 0.01, [0.05, 0.3]), boundedRevision(0.2, 0.0001, [0.05, 0.3]), 1e-9, "can't go past the lowest colleague");
+near(boundedRevision(0.5, 0.9, [0.3, 0.4]), 0.5, 1e-9, "no colleague above: can't move up");
 
 console.log("forecast maths: all checks passed");

@@ -120,4 +120,15 @@ assert.ok(tilted.prob > base.prob, `more weight on the bullish agent raises the 
 assert.ok(close(sum(Object.fromEntries(tilted.weights.map((x) => [x.agent, x.weight]))), 1));
 assert.deepEqual(buildDebate(mkt, { weights: PRIOR }).consensus, base, "prior weights reproduce the default exactly");
 
+// v3 argued revisions: the agent's own number is used, capped, and its reason shown.
+const argued = (prob, rev, movedBy = null) => ({ ...take(prob, "quinn"), revision: { prob: rev, text: "because", movedBy } });
+const live = { ...mkt, live: true, takes: { quinn: { ...argued(0.2, 0.2), challenge: { to: "atlas", text: "t" } }, mara: argued(0.2, 0.2), atlas: argued(0.05, 0.6, "quinn"), rhea: argued(0.21, 0.15, "atlas") } };
+const r3 = Object.fromEntries(buildDebate(live).rounds[2].messages.map((m) => [m.agent, m]));
+assert.ok(r3.atlas.prob > 0.05 && r3.atlas.prob < 0.21, `capped below the furthest colleague (${r3.atlas.prob})`);
+assert.equal(r3.atlas.text, "because");
+assert.equal(r3.atlas.replyTo, "quinn", "shown as persuaded by its colleague");
+assert.equal(r3.rhea.prob, 0.15, "a move within the cap is kept");
+assert.equal(r3.mara.prob, 0.2);
+assert.equal(r3.mara.replyTo, undefined, "holding isn't shown as persuaded");
+
 console.log("calibration: all checks passed");

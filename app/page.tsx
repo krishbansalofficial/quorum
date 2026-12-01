@@ -1,13 +1,26 @@
 import Link from "next/link";
 import { Arrow, Bars, Doc, Users } from "@/components/Icons";
 import { MarketFeed } from "@/components/MarketFeed";
+import { ago } from "@/lib/ago";
+import { recentDebates, type RecentDebate } from "@/lib/debates";
 import { baselineConsensus } from "@/lib/engine";
+import { lean } from "@/lib/forecast";
 import { listMarkets } from "@/lib/providers";
 
 export const dynamic = "force-dynamic";
 
 export default async function Discover() {
-  const markets = (await listMarkets()).map((m) => ({ ...m, consensus: baselineConsensus(m) }));
+  const [live, recent] = await Promise.all([listMarkets(), recentDebates()]);
+  const latest = new Map(recent.map((d) => [d.id, d]));
+  const markets = live.map((m) => {
+    const d = latest.get(m.id);
+    return { ...m, consensus: baselineConsensus(m), saved: d && { prob: d.committee, at: d.at } };
+  });
+  // Where the specialists' own read (before the crowd anchor) differs enough from the crowd to be worth a look,
+  // using the same test as the market page's callout. Biggest gaps first.
+  const gap = (d: RecentDebate) => lean(d.committeeAlone ?? d.committee, d.crowd);
+  const disagree = recent.filter((d) => gap(d)).sort((a, b) => gap(b)!.logitGap - gap(a)!.logitGap).slice(0, 4);
+  const lately = recent.filter((d) => !disagree.includes(d)).slice(0, 4);
   const platforms = new Set(markets.map((m) => m.platform)).size;
   const contested = markets.filter((m) => m.marketProb >= 0.25 && m.marketProb <= 0.75).length;
 
@@ -32,6 +45,26 @@ export default async function Discover() {
           <div className="stat"><div className="k">Committee seats</div><div className="v">4 + you</div></div>
         </div>
       </section>
+
+      {disagree.length > 0 && (
+        <section style={{ borderTop: "1px solid var(--line)", paddingTop: 44, marginBottom: 48 }}>
+          <div className="eyebrow">Worth a second look</div>
+          <h2 className="section-title">Where the committee disagrees with the crowd</h2>
+          <p className="muted" style={{ marginTop: 4, marginBottom: 22 }}>
+            Recent debates where the specialists&apos; read is far from the market price. A disagreement isn&apos;t a tip: open one and see why.
+          </p>
+          <div className="grid-2">{disagree.map((d) => <DebatedCard key={d.id} d={d} />)}</div>
+        </section>
+      )}
+
+      {lately.length > 0 && (
+        <section style={{ borderTop: "1px solid var(--line)", paddingTop: 44, marginBottom: 48 }}>
+          <div className="eyebrow">Already argued</div>
+          <h2 className="section-title">Recently debated</h2>
+          <p className="muted" style={{ marginTop: 4, marginBottom: 22 }}>Read the latest debate for free, or re-run it with today&apos;s news.</p>
+          <div className="grid-2">{lately.map((d) => <DebatedCard key={d.id} d={d} />)}</div>
+        </section>
+      )}
 
       <section id="desk" style={{ borderTop: "1px solid var(--line)", paddingTop: 44 }}>
         <div className="eyebrow">The desk</div>
@@ -75,5 +108,30 @@ export default async function Discover() {
         </div>
       </section>
     </>
+  );
+}
+
+/** A market someone has debated recently: the committee's call next to the crowd's price at the time. */
+function DebatedCard({ d }: { d: RecentDebate }) {
+  const g = lean(d.committeeAlone ?? d.committee, d.crowd);
+  return (
+    <Link href={`/markets/${d.id}`} className="card mcard">
+      <div className="meta" style={{ marginTop: 0 }}>
+        <span className="live"><span className="dot green" /> {d.platform.toUpperCase()}</span>
+        <span>Debated {ago(d.at)}</span>
+      </div>
+      <div className="q">{d.question}</div>
+      <div className="row">
+        <div>
+          <div className="eyebrow dim" style={{ fontSize: 10 }}>Committee</div>
+          <span className="big-pct">{Math.round(d.committee * 100)}%</span> <b style={{ fontSize: 14 }}>yes</b>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div className="eyebrow dim" style={{ fontSize: 10 }}>Crowd then</div>
+          <span className="big-pct" style={{ color: "var(--muted)" }}>{Math.round(d.crowd * 100)}%</span> <b style={{ fontSize: 14, color: "var(--muted)" }}>yes</b>
+          {g && <div className="muted" style={{ fontSize: 12.5 }}>Specialists lean {g.tier} {g.side}</div>}
+        </div>
+      </div>
+    </Link>
   );
 }

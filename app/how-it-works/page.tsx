@@ -27,10 +27,10 @@ const MATHS: { title: string; formula: string; body: string; source: string }[] 
   },
   {
     title: "Revising after cross-examination",
-    formula: "logit(p′) = logit(p) + α · ( logit(m) − logit(p) ),   α = 0.4  (0.3 when Scout challenges)",
+    formula: "logit(p′) ∈ [ logit(p) − ⅔ · ( logit(p) − logit(lo) ),  logit(p) + ⅔ · ( logit(hi) − logit(p) ) ]",
     body:
-      "A challenged specialist moves part of the way toward the group's mean m. Done in log-odds, so a near-certain call moves less than an open one. Unchallenged specialists hold.",
-    source: "One step of DeGroot's consensus model (DeGroot, 1974).",
+      "On live markets each specialist reads the whole cross-examination and revises in its own words. It is told to move only for evidence it lacked or a real flaw in its reasoning, not because colleagues sound sure or agree with each other. How far it may go is capped: within the range of the four opening reads (lo to hi), and at most two-thirds of the way toward the furthest colleague on that side, so one forceful argument can't flip the call. Practice markets, and Scout's challenges, use the fixed rule instead: one DeGroot step of 40% (30% for Scout) toward the group's log-odds mean.",
+    source: "Argued revision, bounded in log-odds; DeGroot (1974) for the fixed rule.",
   },
   {
     title: "Scoring",
@@ -105,7 +105,7 @@ export default function HowItWorks() {
         {[
           ["1 · Opening reads", "Each specialist reads its own briefing and commits to a probability with evidence, without seeing the others."],
           ["2 · Cross-examination", "Every specialist challenges another's weakest point. Scout challenges whoever disagrees most with your sources."],
-          ["3 · Revised calls", "Challenged specialists move part of the way toward the group; unchallenged ones hold."],
+          ["3 · Revised calls", "Each specialist weighs the challenges and revises, or defends, its number, within a cap."],
           ["Verdict", "The revised calls are pooled, then anchored to the crowd, with weights learned from resolved markets."],
         ].map(([t, d]) => (
           <div key={t} className="src-item" style={{ display: "block" }}>

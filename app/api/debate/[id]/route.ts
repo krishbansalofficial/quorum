@@ -1,6 +1,6 @@
 import { buildDebate, scriptToEvents } from "@/lib/engine";
 import { currentCalibration, recordCall } from "@/lib/calibration";
-import { currentUser, getFollows } from "@/lib/auth";
+import { currentUser, getFollows, visitorId } from "@/lib/auth";
 import { labelStances, model, provider, withLiveTakes } from "@/lib/llm";
 import { loadMarket } from "@/lib/providers";
 import { claimDebate, clientIp } from "@/lib/ratelimit";
@@ -34,14 +34,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!market) return new Response("Market not found", { status: 404 });
 
   const user = await currentUser();
+  // Forward tests (scripts/forward-test.mjs) set OFFICIAL_RUNS; never set it on the deployed site.
+  const official = !!user?.admin || process.env.OFFICIAL_RUNS === "1";
   // Only live debates spend on the API; demo markets are scripted, so they are never limited.
   if (market.live && provider === "anthropic") {
+    const who = official ? ({ kind: "admin" } as const) : user ? ({ kind: "user", id: user.id } as const) : { kind: "visitor" as const, id: await visitorId(), ip: clientIp(req.headers) };
     // Fails closed: if the limit can't be checked, a public link could spend without bound.
-    const limited = await claimDebate(user ? `user:${user.id}` : `ip:${clientIp(req.headers)}`).catch((err) => {
+    const refused = await claimDebate(who).catch((err) => {
       console.error("[ratelimit] check failed (is scripts/db/schema.sql applied?):", err);
-      return "Debates are paused: the rate limit could not be checked.";
+      return { message: "Debates are paused: the rate limit could not be checked.", signup: false };
     });
-    if (limited) return new Response(limited, { status: 429 });
+    // The client offers a sign-up link when signing up would help.
+    if (refused) return new Response(refused.message, { status: 429, headers: refused.signup ? { "X-Quorum-Signup": "1" } : {} });
   }
   const pro = !!user?.pro;
   const follows: FollowedSource[] = pro ? await getFollows(user!.id).catch(() => []) : [];
@@ -60,9 +64,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           withLiveTakes(market, calibration?.record ?? null),
           market.live && pro ? livePosts(market, follows) : Promise.resolve(undefined),
         ]);
-        const script = buildDebate(live, { follows, pro, posts, weights: calibration?.weights, crowdWeight: calibration?.crowdWeight });
-        // Calibration logging is a side effect: a missing or down database must not sink a paid debate.
-        if (market.live) await recordCall(live, script.consensus, model).catch((err) => console.error("[calibration] call not recorded:", err));
+        const learned = { weights: calibration?.weights, crowdWeight: calibration?.crowdWeight };
+        const script = buildDebate(live, { follows, pro, posts, ...learned });
+        if (market.live) {
+          // Saved for other visitors without Scout: Scout argues from this user's own follows. Rebuilding is free (no LLM).
+          const shared = pro ? buildDebate(live, learned) : script;
+          // Logging is a side effect: a missing or down database must not sink a paid debate.
+          await recordCall(live, script.consensus, model, { userId: user?.id ?? null, official, script: shared }).catch((err) =>
+            console.error("[calibration] call not recorded:", err),
+          );
+        }
         for (const event of scriptToEvents(script)) {
           send(event);
           if (event.type === "delta") await sleep(delay);

@@ -30,9 +30,9 @@ export const AGENTS: Record<AgentId, Agent> = {
     initials: "BA",
     color: "#1f6f7a",
     weight: 0.25,
-    brief: "A domain specialist and superforecaster. Takes the outside view first: names a reference class of similar past situations and its base rate, then adjusts for the specifics and the exact resolution rules.",
-    data: "Full resolution rules",
-    method: "Reference-class base rate (outside view)",
+    brief: "A domain specialist who reasons from fundamentals. Judges a case by its structural strength (resources, size, institutional power, long-run record) and how often cases that strong have had this outcome, and treats short-run form and headline swings as noise that tends to revert.",
+    data: "Full resolution rules · structural news · no price",
+    method: "Structural base rate (fundamentals, not form)",
   },
   rhea: {
     id: "rhea",

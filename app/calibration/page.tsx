@@ -44,13 +44,14 @@ export default async function CalibrationPage() {
       <div className="eyebrow">Track record</div>
       <h1 style={{ fontSize: "clamp(36px, 5vw, 56px)", marginTop: 10 }}>Calibration</h1>
       <p className="lede">
-        Every committee call on a live market is logged next to the crowd&apos;s price at that moment. When the market
-        resolves, both are scored with the Brier score: the average squared gap between the forecast and what happened.
-        Lower is better; always guessing 50% scores 0.250. Each market is scored once, on its first call.
+        Our forward test: we debate live markets before they resolve and log each call next to the crowd&apos;s price at that
+        moment. When the market resolves, both are scored with the Brier score: the average squared gap between the forecast
+        and what happened. Lower is better; always guessing 50% scores 0.250. Each market is scored once, on its first call.
+        Debates that visitors run are saved on each market&apos;s page but not scored here, so nobody can pick which call counts.
       </p>
 
       <div className="stats" style={{ marginTop: 30 }}>
-        <div className="stat"><div className="k">Calls logged</div><div className="v">{r.calls}</div></div>
+        <div className="stat"><div className="k">Official calls</div><div className="v">{r.calls}</div></div>
         <div className="stat"><div className="k">Resolved</div><div className="v">{r.resolved.length}</div></div>
         <div className="stat"><div className="k">Committee Brier</div><div className="v">{fmt(r.committeeBrier)}</div></div>
         <div className="stat"><div className="k">Crowd Brier</div><div className="v">{fmt(r.crowdBrier)}</div></div>
@@ -140,7 +141,7 @@ export default async function CalibrationPage() {
       <div className="src-list" style={{ marginTop: 14 }}>
         {r.pending.length === 0 && (
           <p className="muted" style={{ margin: 0 }}>
-            Nothing logged yet. Open a <Link href="/" className="link-u">live market</Link> and convene the committee to log a call.
+            No forward-test calls yet. They&apos;re logged by <code>npm run forward-test</code> and by admin accounts.
           </p>
         )}
         {r.pending.map((c) => (

@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import { AGENTS } from "./agents";
 import { brier, CROWD_PRIOR, METHOD_VERSION, PROVEN_AFTER, shrunkInverseBrier } from "./forecast";
 import { resolution } from "./providers";
+import type { DebateScript } from "./engine";
 import type { AgentId, ConsensusResult, Market } from "./types";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -82,32 +83,53 @@ function database(): NonNullable<typeof sql> {
   return sql;
 }
 
+/** Who ran a debate, and the Scout-free script to show other visitors. */
+export interface RunInfo {
+  userId?: number | null;
+  /** Counts on /calibration: forward tests and admin runs. Everyone else's runs are saved but not scored. */
+  official?: boolean;
+  script?: DebateScript;
+}
+
 /**
  * Logs one committee call. `m` must carry the takes the committee argued from: they are the only
  * LLM-written part of a debate, so the rest (revisions, consensus) can be rebuilt from them later.
+ * `run.script` is the whole debate as shown, kept so the market page can show it without a re-run
+ * (rebuilding would use whatever weights are current then, not the ones the debate used).
  */
-export async function recordCall(m: Market, consensus: ConsensusResult, model: string): Promise<void> {
+export async function recordCall(m: Market, consensus: ConsensusResult, model: string, run: RunInfo = {}): Promise<void> {
   const revised = new Map(consensus.weights.map((w) => [w.agent, w.prob]));
   const agents: Record<string, unknown> = Object.fromEntries(
     Object.entries(m.takes ?? {}).map(([id, t]) => [
       id,
-      { opening: t.prob, revised: revised.get(id as AgentId) ?? null, headline: t.headline, body: t.body, evidence: t.evidence, challenge: t.challenge },
+      {
+        opening: t.prob, revised: revised.get(id as AgentId) ?? null, headline: t.headline, body: t.body, evidence: t.evidence, challenge: t.challenge,
+        // v3: what the agent asked for in round 3 (before the cap) and why.
+        ...(t.revision ? { asked: t.revision.prob, revision: t.revision.text, movedBy: t.revision.movedBy } : {}),
+      },
     ]),
   );
   // Scout's number depends on the viewer's followed sources, so only the number is kept,
   // and the committee is logged without Scout so every viewer's call is the same forecast.
   if (revised.has("scout")) agents.scout = { revised: revised.get("scout")! };
   await database()`
-    INSERT INTO calibration_calls (market_id, platform, question, called_at, committee, crowd, model, confidence, agents, method, committee_alone)
+    INSERT INTO calibration_calls (market_id, platform, question, called_at, committee, crowd, model, confidence, agents, method, committee_alone,
+                                   user_id, official, script)
     VALUES (${m.id}, ${m.platform}, ${m.question}, ${new Date().toISOString()}, ${consensus.withoutSourcesProb ?? consensus.prob}, ${m.marketProb},
-            ${model}, ${consensus.confidence}, ${JSON.stringify(agents)}::jsonb, ${METHOD_VERSION}, ${consensus.committeeProb ?? null})
+            ${model}, ${consensus.confidence}, ${JSON.stringify(agents)}::jsonb, ${METHOD_VERSION}, ${consensus.committeeProb ?? null},
+            ${run.userId ?? null}, ${run.official ?? false}, ${run.script ? JSON.stringify(run.script) : null}::jsonb)
   `;
 }
 
+/**
+ * The official calls only. Anyone can run a debate, so if visitors' runs counted, whoever debated a market
+ * first would set its scored call, and the record could be gamed or cherry-picked.
+ */
 async function readCalls(): Promise<Call[]> {
   const rows = await database()`
     SELECT market_id AS id, platform, question, called_at AS at, committee, crowd, agents, method, committee_alone
     FROM calibration_calls
+    WHERE official
     ORDER BY called_at ASC
   `;
   return rows.map((row) => ({

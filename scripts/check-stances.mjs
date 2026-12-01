@@ -57,7 +57,7 @@ let recorded = [];
 mock.module(new URL("lib/calibration.ts", root).href, {
   namedExports: {
     recordCall: async (...args) => void recorded.push(args),
-    currentCalibration: async () => ({ weights: { quinn: 0.3, mara: 0.25, atlas: 0.25, rhea: 0.2 }, crowdWeight: 0.5, record: null, current: { method: "v2-logpool", resolved: 0, committeeBrier: null, crowdBrier: null, beatsCrowd: false } }),
+    currentCalibration: async () => ({ weights: { quinn: 0.3, mara: 0.25, atlas: 0.25, rhea: 0.2 }, crowdWeight: 0.5, record: null, current: { method: "v3-argued", resolved: 0, committeeBrier: null, crowdBrier: null, beatsCrowd: false } }),
   },
 });
 
@@ -67,6 +67,7 @@ mock.module(new URL("lib/auth.ts", root).href, {
   namedExports: {
     currentUser: async () => ({ id: 1, email: "t@example.com", pro: sessionPro }),
     getFollows: async () => [{ id: "reddit:r/economics", platform: "reddit", handle: "r/Economics" }],
+    visitorId: async () => "test",
   },
 });
 mock.module(new URL("lib/ratelimit.ts", root).href, { namedExports: { claimDebate: async () => null, clientIp: () => "test" } });

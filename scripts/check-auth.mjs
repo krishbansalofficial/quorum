@@ -103,7 +103,7 @@ assert.deepEqual(await submit({ email: "A@B.co ", password: "password123", inten
 const cookie = jar.get("mc_session");
 assert.ok(cookie.httpOnly && cookie.sameSite === "lax", "session cookie is httpOnly + lax");
 assert.ok(!sessions.some((s) => s.token_hash === cookie.value), "only the token's hash is stored");
-assert.deepEqual(await auth.currentUser(), { id: 1, email: "a@b.co", pro: false });
+assert.deepEqual(await auth.currentUser(), { id: 1, email: "a@b.co", pro: false, admin: false });
 
 // Redirect targets that would normalize to another site stay on ours; normal paths survive.
 for (const next of ["/.//evil.com", "/a/..//evil.com", "https://evil.com", "/\evil.com"]) {

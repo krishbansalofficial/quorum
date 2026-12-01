@@ -28,6 +28,12 @@ export interface AgentTake {
   evidence: string[];
   /** The challenge this agent raises against another agent in round 2. */
   challenge: { to: AgentId; text: string };
+  /**
+   * Round 3 on live markets: the agent's own revision after reading every opening and challenge.
+   * `prob` is what it asked for; the engine caps the move (lib/forecast.ts boundedRevision).
+   * Missing on practice markets, which revise by the fixed rule instead.
+   */
+  revision?: { prob: number; text: string; movedBy: AgentId | null };
 }
 
 export interface Market {

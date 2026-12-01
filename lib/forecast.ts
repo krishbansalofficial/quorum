@@ -5,7 +5,7 @@
  */
 
 /** Which version of the method produced a logged call. Bump it whenever the maths changes. */
-export const METHOD_VERSION = "v2-logpool";
+export const METHOD_VERSION = "v3-argued";
 
 /**
  * Before any market resolves, the crowd's price and the committee count equally in the final call. The record
@@ -160,3 +160,20 @@ export const expectedProfit = (fill: Fill, p: number) => p * fill.contracts - fi
 
 /** Simple yearly rate of a profit over a holding period (no compounding), for comparing long lock-ups. */
 export const perYear = (profit: number, cost: number, days: number) => (cost > 0 && days > 0 ? (profit / cost) * (365 / days) : null);
+
+/** How far an argued revision may go: this share of the way to the furthest colleague on that side. */
+export const MAX_MOVE = 2 / 3;
+
+/**
+ * Caps an agent's own round-3 revision, in log-odds. It may only move within the range spanned by its opening
+ * and its colleagues' openings (no overshooting past everyone), and at most MAX_MOVE of the way to the furthest
+ * colleague on the side it moves toward. So one forceful agent can't flip the call, and nobody can leave the room.
+ */
+export function boundedRevision(before: number, proposed: number, others: number[], maxMove = MAX_MOVE): number {
+  const b = logit(before);
+  const want = logit(proposed);
+  const lo = Math.min(b, ...others.map(logit));
+  const hi = Math.max(b, ...others.map(logit));
+  const limit = want >= b ? b + maxMove * (hi - b) : b - maxMove * (b - lo);
+  return sigmoid(want >= b ? Math.min(want, limit) : Math.max(want, limit));
+}

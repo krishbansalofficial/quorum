@@ -117,7 +117,9 @@ const [{ t }] = await neon(process.env.DATABASE_URL)`SELECT to_regclass('public.
 if (!t) throw new Error("Table calibration_calls is missing: run scripts/db/schema.sql first, or the debates would be paid for and lost");
 
 // The route reads the login session and the public rate limit; neither applies to this script.
-mock.module(new URL("lib/auth.ts", root).href, { namedExports: { currentUser: async () => null, getFollows: async () => [] } });
+mock.module(new URL("lib/auth.ts", root).href, { namedExports: { currentUser: async () => null, getFollows: async () => [], visitorId: async () => "script" } });
+// Forward-test calls are the official record that /calibration scores.
+process.env.OFFICIAL_RUNS = "1";
 mock.module(new URL("lib/ratelimit.ts", root).href, { namedExports: { claimDebate: async () => null, clientIp: () => "script" } });
 const { POST } = await import(new URL("app/api/debate/[id]/route.ts", root).href);
 let ok = 0;
