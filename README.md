@@ -31,7 +31,7 @@ The `/calibration` page reads the stored calls and checks Polymarket/Kalshi for 
 app/
   page.tsx                 Discover feed
   markets/[id]/page.tsx    Market detail (verdict, crowd, history, signals, debate)
-  following/page.tsx       Pro: follow subreddits / Substack newsletters, see what they're saying
+  following/page.tsx       Pro: follow subreddits, Substack newsletters, and Bluesky accounts
   how-it-works/page.tsx    Method page
   calibration/page.tsx     Track record: committee vs crowd on resolved markets
   api/markets              GET  feed + baseline consensus
@@ -40,23 +40,24 @@ lib/
   engine.ts                Debate rounds, revision rule, weighted aggregation, confidence
   agents.ts                Agent roster + consensus weights
   markets.ts               Demo markets + scripted agent takes
-  sources.ts               Followed sources + sample posts       (demo markets; live markets use reddit.ts / substack.ts)
+  sources.ts               Followed-source parsing, suggestions, and demo posts
   llm.ts                   LLM provider layer (mock | anthropic)
   providers.ts             Live data: Polymarket + Kalshi markets, order books, price history, resolutions; Google News headlines
   auth.ts                  Accounts: scrypt passwords, DB sessions, per-user follows and Pro
   ratelimit.ts             Per-user/IP hourly + site-wide daily debate caps (Postgres)
   reddit.ts                Real subreddit posts for Scout (OAuth search, RSS fallback; cached with backoff) — self-check: npm run check
-  substack.ts              Real newsletter posts for Scout (each newsletter's /feed, matched by keywords)
+  substack.ts              Newsletter posts for Scout, matched to markets by keywords
+  bluesky.ts               Recent posts from followed Bluesky accounts, matched to markets
   calibration.ts           Logs live committee calls, scores them once markets resolve
 components/                UI (MarketDetail = streaming debate room)
 ```
 
 **Consensus math**
-- Final call = Σ wᵢ·pᵢ over each agent's revised probability.
-- Starting weights: Quant 30, News 25, Domain 25, Risk 20, Scout 15. They are renormalised over the agents taking part.
-- On live markets the four core weights are learned from the track record (`learnWeights` in `lib/calibration.ts`): each agent's weight ∝ 1 / its Brier score on resolved markets, blended with the starting weights as if those were worth 20 resolved markets. With no resolved markets the weights are exactly the starting ones. Scout keeps 15%: its number depends on each viewer's sources, so it has no shared record. `/calibration` shows the current weights.
-- In round 3, a challenged agent moves 40% of the way toward the group mean (30% when Scout is the challenger).
-- Confidence = 0.95 − 3.2·σ, clamped to [45%, 93%], so the call is less confident when the agents disagree.
+- The agents' revised probabilities are combined with weighted logarithmic opinion pooling: average their log-odds using their weights, then convert back to a probability. Starting weights for the four core agents are Gilbert 30%, Ida 25%, Barbara 25%, and Glenn 20%.
+- On live markets, core-agent weights are learned from inverse Brier scores on resolved calls and blended with their starting weights as if those priors were worth 20 resolved calls. With no resolved calls, the starting weights apply. Scout's estimate depends on each Pro user's followed sources, so it has no shared track record; `/calibration` shows the learned core weights.
+- The committee estimate is then combined with the live market's implied probability (the crowd anchor), again using log-odds pooling. The crowd starts with 50% of the weight. Its weight is learned by comparing the core committee's pre-anchor estimate with the crowd on resolved calls, and is shrunk toward the 50% prior as if it were worth 20 resolved calls. With no resolved calls, the crowd and committee count equally.
+- Probabilities are clamped to 1–99% before converting to log-odds. In round 3, a challenged agent moves 40% of the way toward the group mean (30% when Scout is the challenger).
+- Confidence = 0.95 − 0.8 × σ of agents' log-odds, clamped to 45–93%. This is an agreement heuristic, not the probability that the final call is correct.
 
 ## Turning on a real LLM
 
@@ -82,7 +83,8 @@ On an API failure, demo markets fall back to their scripted takes, so a demo can
 - [x] Calibration tracking at `/calibration`: committee vs crowd Brier scores on resolved markets
 - [x] Calibration calls stored in Vercel Postgres / Neon
 - [x] Substack newsletters for Scout (public `/feed` RSS of any newsletter, e.g. `natesilver.net`)
-- [x] Stance detection for real Reddit and Substack posts (one Claude call labels them yes / no / neutral and drops off-topic ones)
+- [x] Bluesky accounts for Scout (recent public posts from followed accounts, matched to the market question)
+- [x] Stance detection for real Reddit, Substack, and Bluesky posts (one Claude call labels them yes / no / neutral and drops off-topic ones)
 - [x] Dropped X: no free API, and Reddit + Substack cover Scout's sources
 - [x] Debate ablation on `/calibration`: openings average vs post-debate average vs committee vs crowd vs each agent
 - [x] Forward test: `npm run forward-test` debates live markets resolving this year and logs each call (`--by YYYY-MM-DD` for a nearer cutoff; one market per event)

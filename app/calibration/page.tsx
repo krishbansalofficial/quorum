@@ -71,8 +71,7 @@ export default async function CalibrationPage() {
           <div className="stat"><div className="k">Weighted committee</div><div className="v">{fmt(r.ablation.committee)}</div></div>
           <div className="stat"><div className="k">Crowd</div><div className="v">{fmt(r.ablation.crowd)}</div></div>
           {Object.entries(r.ablation.perAgent).map(([id, b]) => (
-            <div key={id} className="stat"><div className="k">{id} alone</div><div className="v">{fmt(b)}</div></div>
-          ))}
+<div key={id} className="stat"><div className="k">{AGENTS[id as AgentId].name} alone</div><div className="v">{fmt(b)}</div></div>          ))}
         </div>
       )}
       {r.ablation.calls > 0 && <p className="muted" style={{ fontSize: 12.5 }}>{r.ablation.calls} resolved call{r.ablation.calls === 1 ? "" : "s"} with per-agent numbers.</p>}
