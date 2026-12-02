@@ -1,0 +1,221 @@
+<!doctype html>
+<!-- Rebuild the PDF (84in x 42in): chrome --headless=new --virtual-time-budget=20000 --no-pdf-header-footer --print-to-pdf="Quorum Poster.pdf" poster.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quorum Poster</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=JetBrains+Mono:wght@500;600&display=block">
+<style>
+  @page { size: 84in 42in; margin: 0; }
+  :root {
+    --bg: #F6F1E7; --paper: #FBF8F2; --ink: #2B2540; --muted: #5D5866; --line: #E2DACB;
+    --teal: #1F6F7A; --teal-soft: #E1EEEE; --gold: #F5C84C; --gold-ink: #85600B; --plum-text: #D9D3E6; --red: #B4372D;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 8064px; height: 4032px; }
+  body { background: var(--bg); color: var(--ink); font-family: 'DM Sans', Arial, sans-serif; font-size: 52px; line-height: 1.4;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow: hidden; }
+  .serif { font-family: 'Fraunces', Georgia, serif; }
+  .mono { font-family: 'JetBrains Mono', 'Courier New', monospace; }
+
+  /* Header */
+  header { height: 900px; background: var(--ink); color: var(--bg); padding: 0 160px; display: flex; align-items: center; gap: 120px; }
+  header .logo { width: 520px; height: 520px; }
+  header .title { flex: 1; }
+  header h1 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 400px; line-height: 0.95; letter-spacing: -0.03em; }
+  header .tag { font-family: 'Fraunces', serif; font-size: 136px; color: var(--gold); line-height: 1.1; margin-top: 24px; }
+  header .team { font-size: 76px; color: var(--plum-text); margin-top: 40px; }
+  header .team b { color: var(--bg); font-weight: 700; }
+  .qrbox { background: var(--paper); border-radius: 48px; padding: 48px; display: flex; flex-direction: column; align-items: center; gap: 28px; width: 680px; }
+  .qrbox img { width: 584px; height: 584px; }
+  .qrbox p { color: var(--ink); font-size: 50px; font-weight: 700; text-align: center; line-height: 1.2; }
+  .qrbox .url { font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 34px; color: var(--teal); }
+
+  /* Body grid */
+  main { height: 3132px; padding: 120px 160px 0; display: grid; grid-template-columns: 1fr 1fr 1.35fr 1.15fr; gap: 112px; }
+  .col { display: flex; flex-direction: column; gap: 72px; min-width: 0; }
+  .eyebrow { font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 44px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--teal); margin-bottom: 20px; }
+  h2 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 120px; line-height: 1.05; letter-spacing: -0.02em; margin-bottom: 36px; }
+  h3 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 64px; line-height: 1.15; }
+  p { color: var(--muted); }
+  p b, li b { color: var(--ink); }
+  .card { background: var(--paper); border: 4px solid var(--line); border-radius: 40px; padding: 56px; }
+  .dark { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .dark p { color: var(--plum-text); }
+  .dark b { color: var(--bg); }
+  ul { list-style: none; display: flex; flex-direction: column; gap: 28px; }
+  li { padding-left: 64px; position: relative; color: var(--muted); }
+  li::before { content: ""; position: absolute; left: 0; top: 24px; width: 24px; height: 24px; border-radius: 50%; background: var(--gold); }
+
+  /* Problem */
+  .big { font-family: 'Fraunces', serif; font-weight: 600; font-size: 360px; line-height: 0.9; letter-spacing: -0.04em; color: var(--teal); }
+  .today { display: flex; flex-direction: column; gap: 24px; margin-top: 12px; }
+  .today div { display: flex; gap: 28px; align-items: baseline; }
+  .today .n { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--gold-ink); font-size: 48px; width: 60px; flex: none; }
+
+  /* Flow diagram */
+  .flow { display: flex; flex-direction: column; gap: 0; }
+  .step { display: flex; gap: 36px; align-items: flex-start; background: var(--paper); border: 4px solid var(--line); border-radius: 32px; padding: 36px 44px; }
+  .step .num { flex: none; width: 104px; height: 104px; border-radius: 50%; background: var(--ink); color: var(--gold); font-family: 'Fraunces', serif; font-weight: 600; font-size: 60px; display: flex; align-items: center; justify-content: center; }
+  .step h3 { font-size: 60px; }
+  .step p { font-size: 46px; line-height: 1.35; margin-top: 6px; }
+  .arrow { width: 6px; height: 56px; background: var(--teal); margin-left: 92px; position: relative; }
+  .arrow::after { content: ""; position: absolute; left: -15px; bottom: -16px; border-left: 18px solid transparent; border-right: 18px solid transparent; border-top: 24px solid var(--teal); }
+  .step.final { background: var(--ink); border-color: var(--ink); }
+  .step.final h3 { color: var(--gold); }
+  .step.final p { color: var(--plum-text); }
+
+  .agents { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .agent { background: var(--paper); border: 4px solid var(--line); border-radius: 28px; padding: 28px 36px; }
+  .agent .nm { font-family: 'Fraunces', serif; font-weight: 600; font-size: 56px; color: var(--ink); display: flex; justify-content: space-between; }
+  .agent .nm span { font-family: 'JetBrains Mono', monospace; font-size: 40px; color: var(--teal); }
+  .agent p { font-size: 40px; line-height: 1.3; }
+  .agent.scout { border-color: var(--gold); }
+  .agent.scout .nm, .agent.scout .nm span { color: var(--gold-ink); }
+
+  .stack { font-size: 44px; line-height: 1.45; }
+
+  /* Screenshots */
+  .shot { border-radius: 32px; overflow: hidden; border: 4px solid var(--line); background: var(--paper); box-shadow: 0 24px 60px rgba(43,37,64,0.12); }
+  .shot img { display: block; width: 100%; height: auto; }
+  .cap { font-size: 42px; color: var(--muted); margin-top: 20px; line-height: 1.35; }
+  .cap b { color: var(--ink); }
+
+  /* Results */
+  table { width: 100%; border-collapse: collapse; font-size: 48px; }
+  th { text-align: left; font-family: 'JetBrains Mono', monospace; font-size: 36px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal); padding: 0 0 18px; border-bottom: 4px solid var(--ink); }
+  td { padding: 20px 0; border-bottom: 3px solid var(--line); color: var(--ink); }
+  td.n { text-align: right; font-family: 'Fraunces', serif; font-weight: 600; font-size: 60px; }
+  th.n { text-align: right; }
+  tr.win td { color: var(--teal); }
+  .note { font-size: 40px; line-height: 1.4; color: var(--muted); margin-top: 24px; }
+  .placeholder { background: #FFF6D9; border: 4px dashed var(--gold-ink); }
+  .placeholder p { color: var(--gold-ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <img class="logo" src="logo.svg" alt="Quorum logo">
+  <div class="title">
+    <h1>Quorum</h1>
+    <p class="tag">Prediction markets, debated.</p>
+    <p class="team"><b>Zorawar Gulati · Arnav Mhatre · Krish Bansal</b> &nbsp;·&nbsp; CS 4094 Capstone, Group 8 · Fall 2026</p>
+  </div>
+  <div class="qrbox">
+    <img src="qr.svg" alt="QR code to quorum-predict.vercel.app">
+    <p>Scan to watch a debate</p>
+    <p class="url">quorum-predict.vercel.app</p>
+  </div>
+</header>
+
+<main>
+  <!-- Column 1: problem + solution -->
+  <section class="col">
+    <div>
+      <p class="eyebrow">The problem</p>
+      <h2>A price is not a reason</h2>
+      <p>Polymarket and Kalshi show casual bettors one number. It doesn’t say what the crowd knows, what it’s missing, or what would change it.</p>
+    </div>
+    <div class="card">
+      <p class="big">63%</p>
+      <p style="margin-top:24px">The crowd’s price on <b>“Will Gen.G win Worlds 2026?”</b> when we logged it. It resolved <b>NO</b>. Nothing on the page told you why to trust it.</p>
+    </div>
+    <div>
+      <h3 style="margin-bottom:24px">What casual bettors do today</h3>
+      <div class="today">
+        <div><span class="n">01</span><p>Read the comments: noisy, partisan, unsourced.</p></div>
+        <div><span class="n">02</span><p>Scroll Reddit and X: the loudest take wins.</p></div>
+        <div><span class="n">03</span><p>Ask a chatbot: one confident voice, no track record.</p></div>
+      </div>
+    </div>
+    <div class="card dark">
+      <p class="eyebrow" style="color:var(--gold)">Our solution</p>
+      <h3 style="color:var(--bg); margin-bottom:24px">A committee of AI specialists debates any live market, then gives one call you can check.</h3>
+      <p><b>For:</b> casual prediction-market bettors who want the reasoning, not just a number. <b>Pro</b> adds Scout, who argues from the Reddit, Substack and Bluesky sources you follow.</p>
+    </div>
+  </section>
+
+  <!-- Column 2: how it works -->
+  <section class="col">
+    <div>
+      <p class="eyebrow">How it works</p>
+      <h2>Three rounds, one call</h2>
+      <div class="flow">
+        <div class="step"><div class="num">1</div><div><h3>Open</h3><p>Each specialist reads live data and gives a probability with three pieces of evidence.</p></div></div>
+        <div class="arrow"></div>
+        <div class="step"><div class="num">2</div><div><h3>Challenge</h3><p>Each one attacks another’s weakest point.</p></div></div>
+        <div class="arrow"></div>
+        <div class="step"><div class="num">3</div><div><h3>Revise</h3><p>The challenged argue back, then hold or move their number.</p></div></div>
+        <div class="arrow"></div>
+        <div class="step final"><div class="num">✓</div><div><h3>Decide</h3><p>Pooled in log-odds, weighted by each specialist’s track record, then blended with the crowd’s price.</p></div></div>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin-bottom:28px">The committee</h3>
+      <div class="agents">
+        <div class="agent"><p class="nm">Gilbert <span>QUANT</span></p><p>Order book and 30-day price history</p></div>
+        <div class="agent"><p class="nm">Ida <span>NEWS</span></p><p>Headlines, weighted by how new they are</p></div>
+        <div class="agent"><p class="nm">Barbara <span>DOMAIN</span></p><p>Base rates; never sees the price</p></div>
+        <div class="agent"><p class="nm">Glenn <span>RISK</span></p><p>Corrects the committee’s past bias</p></div>
+        <div class="agent scout" style="grid-column: span 2"><p class="nm">Scout <span>PRO · YOUR SOURCES</span></p><p>Reddit, Substack and Bluesky posts, labeled yes / no / neutral by Claude</p></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:20px">Stack</h3>
+      <p class="stack"><b>Agents:</b> Claude, via the Anthropic API<br><b>Markets:</b> Polymarket and Kalshi public APIs<br><b>App:</b> Next.js on Vercel, streaming debates<br><b>Data:</b> Postgres (Neon): calls, accounts, limits</p>
+    </div>
+  </section>
+
+  <!-- Column 3: screenshots -->
+  <section class="col" style="gap:64px">
+    <div>
+      <p class="eyebrow">The product</p>
+      <h2>Watch the argument, not just the answer</h2>
+    </div>
+    <div>
+      <div class="shot"><img src="hi-verdict.png" alt="Committee call of 26% vs the crowd's 46% on an AI-lab Riemann Hypothesis market"></div>
+      <p class="cap"><b>The call.</b> The committee says 26% where the crowd says 46%, and explains the gap.</p>
+    </div>
+    <div>
+      <div class="shot"><img src="hi-moved.png" alt="Chart of each specialist's opening and revised probability"></div>
+      <p class="cap"><b>Who moved.</b> Gilbert started near the crowd and was argued down from 49% to 20%. Every argument is saved on the market’s page.</p>
+    </div>
+  </section>
+
+  <!-- Column 4: results + next -->
+  <section class="col">
+    <div>
+      <p class="eyebrow">Results</p>
+      <h2>Not yet better than the crowd</h2>
+      <table>
+        <tr><th>Brier score (lower is better)</th><th class="n">Committee</th><th class="n">Crowd</th></tr>
+        <tr><td>Forward test, 38 markets</td><td class="n">0.177</td><td class="n">0.182</td></tr>
+        <tr><td>Live site, 8 resolved</td><td class="n">0.223</td><td class="n">0.128</td></tr>
+      </table>
+      <p class="note">Always guessing 50% scores 0.250. Forward test: debated Nov 19–20, before the markets closed. Live numbers update at /calibration.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:24px">What we found</h3>
+      <ul>
+        <li><b>Debating didn’t add accuracy.</b> The average of opening reads scored the same as after the debate.</li>
+        <li><b>The committee hedged toward 50%.</b> “Bitcoin up on Nov 19?”: crowd 72%, us 48%. It resolved YES.</li>
+        <li><b>So we changed the math:</b> blend with the crowd, weight each specialist by its record.</li>
+      </ul>
+    </div>
+    <div class="card placeholder">
+      <h3 style="margin-bottom:16px; color:var(--gold-ink)">What users told us</h3>
+      <p>[User feedback: 2–3 short quotes from testers, and what changed because of them]</p>
+    </div>
+    <div class="card dark">
+      <p class="eyebrow" style="color:var(--gold)">What’s next</p>
+      <ul>
+        <li style="color:var(--plum-text)"><b>Weights by category:</b> crypto, politics and sports reward different specialists.</li>
+        <li style="color:var(--plum-text)"><b>Keep only rounds that help:</b> use the ablation to cut cost.</li>
+        <li style="color:var(--plum-text)"><b>Real Pro:</b> billing, and alerts when committee and crowd split.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>
