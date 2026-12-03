@@ -5,7 +5,7 @@ import { useActionState, useEffect, useState } from "react";
 import { previewSources, redeemPro, type SourcePreview } from "@/app/actions/account";
 import { Check, Plus, Star, Users, X } from "@/components/Icons";
 import { usePlan } from "@/components/PlanProvider";
-import { SUGGESTED_SOURCES, type SourceTopic } from "@/lib/sources";
+import { SUGGESTED_SOURCES, sourceInput, type SourceTopic } from "@/lib/sources";
 import type { SourcePlatform } from "@/lib/types";
 
 const GLYPH: Record<SourcePlatform, string> = { substack: "S", bluesky: "B", reddit: "r/" };
@@ -120,7 +120,7 @@ export default function FollowingPage() {
                       <button
                         key={s.id}
                         className="src-item"
-                        onClick={() => add(s.handle)}
+                        onClick={() => add(sourceInput(s))}
                         disabled={busy}
                         style={{ width: "100%", textAlign: "left", cursor: "pointer", font: "inherit", color: "inherit" }}
                       >

@@ -33,6 +33,11 @@ export const SUGGESTED_SOURCES: (FollowedSource & { blurb: string; topic: Source
   { id: "substack:news.manifold.markets", platform: "substack", handle: "news.manifold.markets", topic: "Forecasting", blurb: "Above The Fold: what Manifold traders are watching" },
 ];
 
+/** Encodes a suggested source in a form parseHandle can reliably classify. */
+export function sourceInput(source: Pick<FollowedSource, "platform" | "handle">): string {
+  return source.platform === "bluesky" ? `@${source.handle}` : source.handle;
+}
+
 // DEMO DATA: sample posts for the practice markets at /demo, from fictional users.
 export const SAMPLE_POSTS: SourcePost[] = [
   // Fed

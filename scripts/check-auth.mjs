@@ -72,6 +72,7 @@ process.env.DATABASE_URL = "postgres://fake";
 process.env.PRO_CODE = "letmein";
 const auth = await import("../lib/auth.ts");
 const actions = await import("../app/actions/account.ts");
+const { parseHandle, sourceInput, SUGGESTED_SOURCES } = await import("../lib/sources.ts");
 
 const form = (o) => {
   const f = new FormData();
@@ -127,6 +128,13 @@ assert.equal(await actions.redeemPro(null, form({ code: "letmein" })), null);
 assert.equal((await auth.currentUser()).pro, true);
 
 // Follows are validated on the server and saved per user.
+for (const suggestion of SUGGESTED_SOURCES) {
+  assert.deepEqual(parseHandle(sourceInput(suggestion)), {
+    id: suggestion.id,
+    platform: suggestion.platform,
+    handle: suggestion.handle,
+  });
+}
 assert.deepEqual((await actions.follow("natesilver.net")).source, { id: "substack:natesilver.net", platform: "substack", handle: "natesilver.net" });
 assert.equal((await actions.follow("https://natesilver.net/p/some-post")).error, "You already follow natesilver.net.");
 assert.deepEqual((await actions.follow("@APNews.com")).source, { id: "bluesky:apnews.com", platform: "bluesky", handle: "apnews.com" });

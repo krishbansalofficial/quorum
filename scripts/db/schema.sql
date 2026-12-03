@@ -66,6 +66,20 @@ CREATE TABLE IF NOT EXISTS follows (
 ALTER TABLE follows DROP CONSTRAINT IF EXISTS follows_platform_check;
 ALTER TABLE follows ADD CONSTRAINT follows_platform_check CHECK (platform IN ('reddit', 'substack', 'bluesky'));
 
+-- Earlier suggested Bluesky custom-domain handles were saved as Substack because the UI passed bare domains.
+-- Repair existing follows for these curated accounts; remove duplicates if the correct Bluesky follow exists.
+DELETE FROM follows wrong
+USING follows correct
+WHERE wrong.user_id = correct.user_id
+  AND wrong.platform = 'substack'
+  AND lower(wrong.handle) IN ('reuters.com', 'apnews.com')
+  AND correct.source_id = 'bluesky:' || lower(wrong.handle);
+
+UPDATE follows
+SET source_id = 'bluesky:' || lower(handle), platform = 'bluesky', handle = lower(handle)
+WHERE platform = 'substack'
+  AND lower(handle) IN ('reuters.com', 'apnews.com');
+
 -- Rate-limit events (lib/ratelimit.ts): debates, login/signup attempts, Pro code guesses.
 CREATE TABLE IF NOT EXISTS rate_events (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

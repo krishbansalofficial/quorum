@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { Bars, Book, Compass, Users } from "./Icons";
 import { usePlan } from "./PlanProvider";
 import { logOut } from "@/app/actions/account";
@@ -17,36 +18,51 @@ const CONVERGENCE: [string, string, number, number][] = [
 export function Sidebar({ engine }: { engine: string }) {
   const path = usePathname();
   const { user, pro, follows } = usePlan();
+  const [collapsed, setCollapsed] = useState(false);
   const is = (p: string) => (p === "/" ? path === "/" || path.startsWith("/markets") : path.startsWith(p));
 
   return (
-    <aside className="sidebar">
-      <Link href="/" className="brand">
-        {/* The Convergence mark (brand/icon.svg): the four agents' lines meeting in one gold call. */}
-        <div className="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 120 120" width="32" height="32">
-            {CONVERGENCE.map(([d, color, x, y]) => (
-              <g key={color}>
-                <path d={d} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />
-                <circle cx={x} cy={y} r="9" fill={color} />
-              </g>
-            ))}
-            <circle cx="60" cy="60" r="19" fill="#f5c84c" stroke="#2b2540" strokeWidth="5" />
+    <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
+      <div className="sidebar-head">
+        <Link href="/" className="brand" aria-label="Quorum home" title="Quorum">
+          {/* The Convergence mark (brand/icon.svg): the four agents' lines meeting in one gold call. */}
+          <div className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 120 120" width="32" height="32">
+              {CONVERGENCE.map(([d, color, x, y]) => (
+                <g key={color}>
+                  <path d={d} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" />
+                  <circle cx={x} cy={y} r="9" fill={color} />
+                </g>
+              ))}
+              <circle cx="60" cy="60" r="19" fill="#f5c84c" stroke="#2b2540" strokeWidth="5" />
+            </svg>
+          </div>
+          <span className="brand-name">Quorum</span>
+        </Link>
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={collapsed ? "m9 18 6-6-6-6" : "m15 18-6-6 6-6"} />
           </svg>
-        </div>
-        <span className="brand-name">Quorum</span>
-      </Link>
+        </button>
+      </div>
 
-      <div>
+      <div className="sidebar-nav">
         <div className="nav-label">NAVIGATE</div>
-        <nav className="nav">
-          <Link href="/" className={is("/") ? "active" : ""}><Compass /> Discover</Link>
-          <Link href="/following" className={is("/following") ? "active" : ""}>
-            <Users /> Following
+        <nav className="nav" aria-label="Main navigation">
+          <Link href="/" className={is("/") ? "active" : ""} aria-label="Discover" title="Discover"><Compass /><span className="nav-text">Discover</span></Link>
+          <Link href="/following" className={is("/following") ? "active" : ""} aria-label="Following" title="Following">
+            <Users /><span className="nav-text">Following</span>
             <span className="pro-tag chip gold" style={{ fontSize: 9 }}>{pro ? follows.length : "PRO"}</span>
           </Link>
-          <Link href="/calibration" className={is("/calibration") ? "active" : ""}><Bars /> Calibration</Link>
-          <Link href="/how-it-works" className={is("/how-it-works") ? "active" : ""}><Book /> How it works</Link>
+          <Link href="/calibration" className={is("/calibration") ? "active" : ""} aria-label="Calibration" title="Calibration"><Bars /><span className="nav-text">Calibration</span></Link>
+          <Link href="/how-it-works" className={is("/how-it-works") ? "active" : ""} aria-label="How it works" title="How it works"><Book /><span className="nav-text">How it works</span></Link>
         </nav>
       </div>
 

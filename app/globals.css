@@ -37,23 +37,36 @@ button { font: inherit; cursor: pointer; }
 input { font: inherit; }
 
 /* ---------- shell ---------- */
-.shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; transition: grid-template-columns 0.2s ease; }
+.shell:has(.sidebar.collapsed) { grid-template-columns: 72px 1fr; }
 .sidebar {
   background: var(--side); color: #e9e5f2; padding: 22px 18px;
-  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px;
+  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px; transition: padding 0.2s ease;
 }
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
 /* The full-colour mark sits on a cream tile: its slate line would vanish straight on the dark sidebar. */
 .brand-mark { width: 44px; height: 44px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; flex: none; }
 .brand-name { font-family: var(--serif); font-weight: 600; font-size: 26px; letter-spacing: -0.02em; color: #f6f1e7; }
+.sidebar-toggle { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid #4a4266; border-radius: 9px; background: var(--side-2); color: #cfc9e0; }
+.sidebar-toggle:hover { background: #4a4266; color: #fff; }
 .nav-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; color: #9a93b0; margin: 0 0 8px 6px; }
 .nav { display: flex; flex-direction: column; gap: 4px; }
 .nav a {
-  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; color: #bdb6d1; font-size: 14.5px;
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; color: #bdb6d1; font-size: 14.5px; white-space: nowrap;
 }
 .nav a:hover { background: var(--side-2); color: #fff; }
 .nav a.active { background: var(--side-2); color: #fff; font-weight: 600; }
 .nav .pro-tag { margin-left: auto; }
+.sidebar.collapsed { align-items: center; padding: 22px 10px; }
+.sidebar.collapsed .sidebar-head { flex-direction: column; }
+.sidebar.collapsed .brand-name,
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed .nav-text,
+.sidebar.collapsed .pro-tag,
+.sidebar.collapsed .side-foot { display: none; }
+.sidebar.collapsed .sidebar-nav { width: 100%; }
+.sidebar.collapsed .nav a { justify-content: center; padding: 10px 0; }
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 14px; }
 .plan-box { background: var(--side-2); border: 1px solid #4a4266; border-radius: 14px; padding: 14px; }
 .plan-box .k { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; color: var(--gold); }
@@ -224,8 +237,12 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02e
 /* ---------- responsive ---------- */
 @media (max-width: 960px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell:has(.sidebar.collapsed) { grid-template-columns: minmax(0, 1fr); }
   .sidebar, .main { min-width: 0; }
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 16px; }
+  .sidebar.collapsed { flex-direction: row; flex-wrap: nowrap; justify-content: space-between; padding: 14px 16px; }
+  .sidebar.collapsed .sidebar-head { flex-direction: row; width: 100%; }
+  .sidebar.collapsed .sidebar-nav { display: none; }
   .nav-label, .plan-box p, .status { display: none; }
   .nav { flex-direction: row; }
   /* Brand and account on the first line; the links get their own line and scroll sideways if needed. */
@@ -347,6 +364,9 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02e
   .move-row { grid-template-columns: 1fr auto; }
   .move-row .track, .move-scale .ends { grid-column: 1 / -1; grid-row: 2; }
   .conf-inline { text-align: left; }
+  .add-row { flex-direction: column; }
+  .add-row .search { width: 100%; min-width: 0; }
+  .add-row > button { width: 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
