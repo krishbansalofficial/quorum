@@ -8,6 +8,7 @@ at t = now, so serving can't drift from what the model learned on (no train/serv
 """
 
 import json
+import os
 import re
 import sys
 import time
@@ -15,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import joblib
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,8 +28,9 @@ from live import live_market  # noqa: E402
 MODEL = joblib.load(ROOT / "models" / "forecaster.joblib")
 META = json.loads((ROOT / "models" / "forecaster.json").read_text())
 ID = re.compile(r"^(pm-\d{1,12}|ks-[A-Z0-9][A-Z0-9.\-]{0,99})$", re.I)  # keeps ids off other API paths
-CACHE_S = 600
+CACHE_S, CACHE_MAX = 600, 1000
 _cache: dict[str, tuple[float, dict]] = {}
+TOKEN = os.environ.get("ML_TOKEN")  # when set, callers must send it: the only intended caller is lib/providers.ts
 
 app = FastAPI(title="Quorum forecaster", version="0.1.0")
 
@@ -43,7 +45,9 @@ def health() -> dict:
 
 
 @app.post("/predict")
-def predict(body: PredictIn) -> dict:
+def predict(body: PredictIn, x_ml_token: str | None = Header(default=None)) -> dict:
+    if TOKEN and x_ml_token != TOKEN:
+        raise HTTPException(401, "missing or wrong X-ML-Token")
     if not ID.match(body.market_id):
         raise HTTPException(422, "market_id must look like pm-<digits> or ks-<TICKER>")
     hit = _cache.get(body.market_id)
@@ -64,5 +68,11 @@ def predict(body: PredictIn) -> dict:
         "model": META["model"],
         "features": {k: (None if v != v else v) for k, v in row.iloc[0].to_dict().items()},  # NaN → null
     }
+    if len(_cache) >= CACHE_MAX:  # bounded: drop expired entries, then the oldest
+        now = time.time()
+        for k in [k for k, (t, _) in _cache.items() if now - t >= CACHE_S]:
+            del _cache[k]
+        while len(_cache) >= CACHE_MAX:
+            del _cache[next(iter(_cache))]
     _cache[body.market_id] = (time.time(), out)
     return out

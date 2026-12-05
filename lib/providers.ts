@@ -586,14 +586,17 @@ async function modelForecast(id: string, crowd: number): Promise<{ probability: 
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/predict`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(process.env.ML_TOKEN ? { "x-ml-token": process.env.ML_TOKEN } : {}) },
       body: JSON.stringify({ market_id: id }),
       signal: AbortSignal.timeout(8000),
       cache: "no-store",
     });
     if (!res.ok) return null;
     const d = (await res.json()) as { probability?: number; model?: string };
-    return typeof d.probability === "number" && Number.isFinite(d.probability) ? { probability: d.probability, model: d.model ?? "model" } : null;
+    // The reply lands in an LLM prompt, so accept only a probability and a short plain model name.
+    if (typeof d.probability !== "number" || !(d.probability >= 0 && d.probability <= 1)) return null;
+    const name = typeof d.model === "string" && /^[a-z0-9 _-]{1,40}$/i.test(d.model) ? d.model.replace(/_/g, " ") : "model";
+    return { probability: d.probability, model: name };
   } catch (err) {
     console.error("[live] model forecast failed:", err);
     return null;

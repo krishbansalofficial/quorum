@@ -1,0 +1,57 @@
+{
+  "at": "2026-12-05T01:21:25.547Z",
+  "model": "claude-haiku-5-5",
+  "markets": 3,
+  "pass_rates": {
+    "all four agents answered": 1,
+    "probabilities in 1-99%": 1,
+    "headline and body well-formed": 1,
+    "1-6 evidence items": 1,
+    "challenges another core agent": 1,
+    "revisions valid": 1,
+    "Barbara doesn't quote the crowd price": 1,
+    "consensus in range": 1
+  },
+  "median_seconds": 15.367,
+  "rows": [
+    {
+      "id": "pm-3215013",
+      "question": "Will the Fed increase interest rates by 25 bps after the January 2027 meeting?",
+      "seconds": 15.318,
+      "all four agents answered": true,
+      "probabilities in 1-99%": true,
+      "headline and body well-formed": true,
+      "1-6 evidence items": true,
+      "challenges another core agent": true,
+      "revisions valid": true,
+      "Barbara doesn't quote the crowd price": true,
+      "consensus in range": true
+    },
+    {
+      "id": "ks-KXTWINPRIME-35-28JAN01",
+      "question": "Will the twin prime conjecture be resolved before 2028?",
+      "seconds": 15.367,
+      "all four agents answered": true,
+      "probabilities in 1-99%": true,
+      "headline and body well-formed": true,
+      "1-6 evidence items": true,
+      "challenges another core agent": true,
+      "revisions valid": true,
+      "Barbara doesn't quote the crowd price": true,
+      "consensus in range": true
+    },
+    {
+      "id": "pm-4412321",
+      "question": "AI labs announce 0 Millennium solutions in 2026?",
+      "seconds": 16.069,
+      "all four agents answered": true,
+      "probabilities in 1-99%": true,
+      "headline and body well-formed": true,
+      "1-6 evidence items": true,
+      "challenges another core agent": true,
+      "revisions valid": true,
+      "Barbara doesn't quote the crowd price": true,
+      "consensus in range": true
+    }
+  ]
+}
