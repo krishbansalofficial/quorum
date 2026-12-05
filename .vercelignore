@@ -1,0 +1,6 @@
+# The Python pipeline in ml/ isn't part of the site; without this Vercel detects FastAPI and builds the wrong app.
+# The site imports only the small JSON results from ml/models and ml/reports, so those stay.
+/ml/*
+!/ml/models
+!/ml/reports
+/ml/models/*.joblib

@@ -1,4 +1,4 @@
-import recalibration from "../ml/models/recalibration.json";
+import recalibration from "../ml/models/recalibration.json" with { type: "json" };
 import { bookImbalance, impliedHazard, logit, logitVolatility, recencyWeight, sigmoid } from "./forecast";
 import { getMarket, MARKETS } from "./markets";
 import type { Category, Market, Quote } from "./types";

@@ -1,5 +1,5 @@
-import results from "../ml/reports/results.json";
-import stacking from "../ml/models/stacking.json";
+import results from "../ml/reports/results.json" with { type: "json" };
+import stacking from "../ml/models/stacking.json" with { type: "json" };
 import { AGENTS } from "@/lib/agents";
 import type { AgentId } from "@/lib/types";
 
