@@ -575,37 +575,13 @@ const HAZARD_QUESTION = /\b(by|before)\b/i; // "Will X happen by/before <date>?"
  * Builds each specialist's own briefing from live data, so they argue from different evidence rather than
  * re-reading the same page (correlated errors don't cancel when averaged). The maths is in lib/forecast.ts.
  */
-/**
- * The tabular model's probability from the forecast API (ml/serve), trained on resolved markets. Null when
- * ML_URL isn't set or the API fails: it's one more input for Gilbert, never something a debate waits on.
- */
-async function modelForecast(id: string, crowd: number): Promise<{ probability: number; model: string } | null> {
-  const base = process.env.ML_URL;
-  // Without an API, the served model (the recalibrated crowd: two coefficients from ml/train/train.py) runs inline.
-  if (!base) return { probability: sigmoid(recalibration.a * logit(crowd) + recalibration.b), model: "recalibrated crowd" };
-  try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/predict`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(process.env.ML_TOKEN ? { "x-ml-token": process.env.ML_TOKEN } : {}) },
-      body: JSON.stringify({ market_id: id }),
-      signal: AbortSignal.timeout(8000),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const d = (await res.json()) as { probability?: number; model?: string };
-    // The reply lands in an LLM prompt, so accept only a probability and a short plain model name.
-    if (typeof d.probability !== "number" || !(d.probability >= 0 && d.probability <= 1)) return null;
-    const name = typeof d.model === "string" && /^[a-z0-9 _-]{1,40}$/i.test(d.model) ? d.model.replace(/_/g, " ") : "model";
-    return { probability: d.probability, model: name };
-  } catch (err) {
-    console.error("[live] model forecast failed:", err);
-    return null;
-  }
-}
+/** The recalibrated crowd: two coefficients fitted offline by ml/train/train.py, so no model server runs. */
+const modelForecast = (crowd: number) => ({ probability: sigmoid(recalibration.a * logit(crowd) + recalibration.b), model: "recalibrated crowd" });
 
 export async function withLiveContext(m: Market): Promise<Market> {
   if (!m.live) return m;
-  const [book, news, history, model] = await Promise.all([orderBook(m), headlines(m.question), priceHistory(m), modelForecast(m.id, m.marketProb)]);
+  const [book, news, history] = await Promise.all([orderBook(m), headlines(m.question), priceHistory(m)]);
+  const model = modelForecast(m.marketProb);
   const now = Date.now();
   const days = m.closes ? (new Date(m.closes).getTime() - now) / 864e5 : NaN;
   const daysText = Number.isFinite(days) && days > 0 ? `${Math.round(days)} days until the market closes (${m.resolves}).` : `Resolves ${m.resolves}.`;

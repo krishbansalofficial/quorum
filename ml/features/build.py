@@ -58,7 +58,7 @@ def main() -> None:
 def make_features(snap: pl.DataFrame, prices: pl.DataFrame) -> pl.DataFrame:
     """Features for each row of `snap` (market_id, t, created_at, scheduled_end, ...) from prices up to its t.
 
-    The one feature code path: training calls it with historical snapshots, the API (serve/app.py) with t = now.
+    The one feature code path: training calls it with historical snapshots, drift checks with t = now.
     Other columns in `snap` (outcome, event_id, ...) pass through.
     """
     prices = prices.sort("ts")

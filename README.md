@@ -81,15 +81,14 @@ A Python pipeline that learns from every resolved Polymarket and Kalshi market, 
 uv run python ingest/fetch_resolved.py   # resolved markets + daily price histories → ml/data/*.parquet
 uv run python features/build.py          # point-in-time features, snapshot 7 days before the scheduled close
 uv run python train/train.py             # 4 models vs the crowd, MLflow tracking, gated promotion
-uv run uvicorn serve.app:app             # POST /predict {"market_id": "pm-…" | "ks-…"}; also builds as a Docker image
 uv run python monitor/drift.py           # PSI drift: today's open markets vs the training snapshots
 uv run pytest tests                      # leakage rules, splits, metrics, stacking
 ```
 
-- **No leakage by construction.** Features are as-of joins on prices at or before the snapshot. Lifetime volume is excluded because it isn't point-in-time. Snapshots anchor on the scheduled close, never the actual one: an early close is evidence of YES. Train/test splits keep whole events together and put the later events in test. Training and serving share one feature function (`make_features`), so the two can't skew.
+- **No leakage by construction.** Features are as-of joins on prices at or before the snapshot. Lifetime volume is excluded because it isn't point-in-time. Snapshots anchor on the scheduled close, never the actual one: an early close is evidence of YES. Train/test splits keep whole events together and put the later events in test. Training and drift checks share one feature function (`make_features`).
 - **Honest evaluation.** Brier score, log loss and ECE, with 95% intervals from a paired bootstrap that resamples whole events. Candidates are ranked by forward-chaining CV. A model is promoted only if it isn't significantly worse than the crowd and beats the model currently served. Results: `ml/reports/results.json`, `ml/reports/reliability.png`.
 - **Finding so far** (3,676 markets, 1,320 events): 7 days out, no price-history model beats the market price. The recalibrated crowd ties it, and LightGBM is significantly worse. Markets are hard to beat on their own price history, which is why the committee reads news, rules and order books instead.
-- **In the app:** set `ML_URL` and Gilbert reads the served model's probability as one more prior.
+- **In the app:** Gilbert reads the recalibrated crowd (two coefficients from `ml/models/recalibration.json`), computed inline in `lib/providers.ts`. No Python runs at request time; `ml/` is offline only.
 - **Learned aggregation:** `train/stacking.py` fits a logistic regression on the agents' log-odds from logged calls (needs `DATABASE_URL` and 30+ resolved calls).
 - **Automation:** `.github/workflows/` runs CI on every push, a weekly retrain with promotion gate and drift check, and a daily forward test (needs the `DATABASE_URL` and `ANTHROPIC_API_KEY` secrets).
 
