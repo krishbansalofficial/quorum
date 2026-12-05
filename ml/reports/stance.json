@@ -1,19 +1,19 @@
 {
-  "n_train": 1726,
-  "n_test": 426,
+  "n_train": 7040,
+  "n_test": 1765,
   "label_counts": {
-    "yes": 298,
-    "no": 344,
-    "neutral": 621,
-    "off": 889
+    "yes": 1319,
+    "no": 1261,
+    "neutral": 2463,
+    "off": 3762
   },
   "macro_f1": {
-    "tfidf_logistic": 0.3293785248716898,
-    "distilroberta-base": 0.42117603481355836
+    "tfidf_logistic": 0.4090971245225427,
+    "distilroberta-base": 0.5040252727162157
   },
   "accuracy": {
-    "tfidf_logistic": 0.38497652582159625,
-    "distilroberta-base": 0.4507042253521127
+    "tfidf_logistic": 0.4424929178470255,
+    "distilroberta-base": 0.513314447592068
   },
-  "cpu_seconds_per_1k_pairs": 17.304210563298497
+  "cpu_seconds_per_1k_pairs": 13.067428555231405
 }
