@@ -25,3 +25,11 @@ Thumbs.db
 Progress*.pdf
 Progress*.pptx
 *.pptx
+
+# Python (ml/)
+.venv
+__pycache__
+ml/mlflow.db
+ml/mlruns
+ml/mlartifacts
+ml/models/stance

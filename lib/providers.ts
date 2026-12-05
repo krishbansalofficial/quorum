@@ -1,4 +1,5 @@
-import { bookImbalance, impliedHazard, logitVolatility, recencyWeight } from "./forecast";
+import recalibration from "../ml/models/recalibration.json";
+import { bookImbalance, impliedHazard, logit, logitVolatility, recencyWeight, sigmoid } from "./forecast";
 import { getMarket, MARKETS } from "./markets";
 import type { Category, Market, Quote } from "./types";
 
@@ -574,9 +575,34 @@ const HAZARD_QUESTION = /\b(by|before)\b/i; // "Will X happen by/before <date>?"
  * Builds each specialist's own briefing from live data, so they argue from different evidence rather than
  * re-reading the same page (correlated errors don't cancel when averaged). The maths is in lib/forecast.ts.
  */
+/**
+ * The tabular model's probability from the forecast API (ml/serve), trained on resolved markets. Null when
+ * ML_URL isn't set or the API fails: it's one more input for Gilbert, never something a debate waits on.
+ */
+async function modelForecast(id: string, crowd: number): Promise<{ probability: number; model: string } | null> {
+  const base = process.env.ML_URL;
+  // Without an API, the served model (the recalibrated crowd: two coefficients from ml/train/train.py) runs inline.
+  if (!base) return { probability: sigmoid(recalibration.a * logit(crowd) + recalibration.b), model: "recalibrated crowd" };
+  try {
+    const res = await fetch(`${base.replace(/\/$/, "")}/predict`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ market_id: id }),
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const d = (await res.json()) as { probability?: number; model?: string };
+    return typeof d.probability === "number" && Number.isFinite(d.probability) ? { probability: d.probability, model: d.model ?? "model" } : null;
+  } catch (err) {
+    console.error("[live] model forecast failed:", err);
+    return null;
+  }
+}
+
 export async function withLiveContext(m: Market): Promise<Market> {
   if (!m.live) return m;
-  const [book, news, history] = await Promise.all([orderBook(m), headlines(m.question), priceHistory(m)]);
+  const [book, news, history, model] = await Promise.all([orderBook(m), headlines(m.question), priceHistory(m), modelForecast(m.id, m.marketProb)]);
   const now = Date.now();
   const days = m.closes ? (new Date(m.closes).getTime() - now) / 864e5 : NaN;
   const daysText = Number.isFinite(days) && days > 0 ? `${Math.round(days)} days until the market closes (${m.resolves}).` : `Resolves ${m.resolves}.`;
@@ -602,6 +628,11 @@ export async function withLiveContext(m: Market): Promise<Market> {
     if (h) quant.push(`Implied hazard: if the event has a constant chance each day, the price implies ${(h.perDay * 100).toFixed(2)}% per day, or ${Math.round(h.nextWeek * 100)}% over the next 7 days. Compare that with how often this kind of event actually happens.`);
   }
   quant.push(`Signals: ${m.signals.map((s) => `${s.label}: ${s.value} (${s.note})`).join("; ")}.`);
+  if (model) {
+    quant.push(
+      `Statistical model (${model.model}, trained on resolved Polymarket/Kalshi markets from price, momentum, volatility and age): ${cents(model.probability)} YES. It mostly corrects the crowd's systematic tilts; treat it as a prior, not news.`,
+    );
+  }
 
   // ---------- Ida: the news, weighted by recency ----------
   const dated = news.filter((n) => Number.isFinite(n.date));

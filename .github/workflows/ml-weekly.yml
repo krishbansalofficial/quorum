@@ -1,0 +1,39 @@
+# Weekly: rebuild the dataset from newly resolved markets, retrain, promote only if the new model beats the
+# served one on the same held-out events, then check today's open markets for drift. A promoted model and
+# the refreshed reports are committed back, so the repo always holds what is being served.
+name: ML weekly retrain
+
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Mondays 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - run: uv sync --frozen
+      - run: uv run pytest -q tests
+      - run: uv run python ingest/fetch_resolved.py --since 2025-01-01 --pm-pages 40 --ks-pages 40
+      - run: uv run python features/build.py
+      - run: uv run python train/train.py
+      - name: Drift check (fails the run when a feature drifts, after the commit below)
+        id: drift
+        continue-on-error: true
+        run: uv run python monitor/drift.py
+      - name: Commit the promoted model and reports
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models reports
+          git diff --cached --quiet || { git commit -m "Weekly retrain: model and reports" && git push; }
+      - if: steps.drift.outcome == 'failure'
+        run: echo "::error::Feature drift above PSI 0.25, see ml/reports/drift.json" && exit 1

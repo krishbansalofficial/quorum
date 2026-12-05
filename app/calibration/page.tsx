@@ -1,4 +1,5 @@
 import Link from "next/link";
+import MlResults from "@/components/MlResults";
 import { AGENTS } from "@/lib/agents";
 import { calibrationReport, PRIOR_STRENGTH } from "@/lib/calibration";
 import type { AgentId } from "@/lib/types";
@@ -109,6 +110,8 @@ export default async function CalibrationPage() {
         <div className="stat"><div className="k">Record alone says</div><div className="v">{r.crowd.fromRecord === null ? "—" : pct(r.crowd.fromRecord)}</div></div>
         <div className="stat"><div className="k">Resolved markets</div><div className="v">{r.crowd.n}</div></div>
       </div>
+
+      <MlResults />
 
       <h2 style={{ fontSize: 26, marginTop: 36 }}>By method version</h2>
       <p className="muted" style={{ marginTop: 6 }}>Calls made with different maths are scored separately, so a change in method can be judged on its own results.</p>

@@ -1,0 +1,20 @@
+{
+  "model": "recalibrated_crowd",
+  "features": [
+    "price_logit",
+    "momentum_7d",
+    "vol_30d",
+    "days_traded_30d",
+    "days_open",
+    "category",
+    "platform"
+  ],
+  "cv_brier": 0.0854740765649694,
+  "test_brier": 0.07098889389431116,
+  "test_log_loss": 0.22984263815226927,
+  "test_ece": 0.020918623983051523,
+  "brier_vs_crowd": 0.0001781596220106891,
+  "brier_vs_crowd_lo": -0.0004626832593434496,
+  "brier_vs_crowd_hi": 0.0009124087848807071,
+  "mlflow_run_id": "82b80c463f994c23907885afea0044fa"
+}
