@@ -9,12 +9,12 @@
     "category",
     "platform"
   ],
-  "cv_brier": 0.0854740765649694,
-  "test_brier": 0.07098889389431116,
-  "test_log_loss": 0.22984263815226927,
-  "test_ece": 0.020918623983051523,
-  "brier_vs_crowd": 0.0001781596220106891,
-  "brier_vs_crowd_lo": -0.0004626832593434496,
-  "brier_vs_crowd_hi": 0.0009124087848807071,
-  "mlflow_run_id": "82b80c463f994c23907885afea0044fa"
+  "cv_brier": 0.08326668321079929,
+  "test_brier": 0.07054496016373321,
+  "test_log_loss": 0.22835760017524517,
+  "test_ece": 0.011930357277353516,
+  "brier_vs_crowd": -0.0001199907291239256,
+  "brier_vs_crowd_lo": -0.0005919445804256084,
+  "brier_vs_crowd_hi": 0.000395361783854988,
+  "mlflow_run_id": "cfb0364ba5c049eb9a8dde373d895d6d"
 }
