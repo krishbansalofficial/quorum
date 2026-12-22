@@ -1,6 +1,6 @@
 # Daily: debate live markets not yet logged and store each call, so /calibration builds an out-of-sample record.
 # Already-logged markets are skipped (only a market's first call is scored), so a day costs only its new markets.
-# Needs repository secrets DATABASE_URL and ANTHROPIC_API_KEY.
+# Needs repository secrets DATABASE_URL and ANTHROPIC_API_KEY; ML_URL is optional.
 name: Forward test
 
 on:
@@ -16,6 +16,7 @@ jobs:
       ANTHROPIC_MODEL: claude-haiku-5-5
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ML_URL: ${{ secrets.ML_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

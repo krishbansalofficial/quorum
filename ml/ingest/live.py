@@ -1,4 +1,4 @@
-"""Open markets in the training schema, for drift checks (monitor/drift.py)."""
+"""Open markets in the training schema, for serving (serve/app.py) and drift checks (monitor/drift.py)."""
 
 import json
 from datetime import datetime
